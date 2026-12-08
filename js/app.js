@@ -196,7 +196,12 @@
         // 位置を直しているときは、おした所を地図のまん中にする
         if (moving) { map.panTo(e.latlng); return; }
         // ほかの画面を開いているときは、地図をおしても何もしない（書きかけが消えないように）
-        if (!$('editor').hidden || !$('list-sheet').hidden || !$('dialog').hidden) return;
+        if (!$('editor').hidden || !$('list-sheet').hidden || !$('dialog').hidden ||
+            !$('place-sheet').hidden || !$('voice').hidden) return;
+        if (!$('found-panel').hidden) {
+            hideFound();
+            return;
+        }
         if (!$('point-card').hidden) {
             hideCard();
             return;
@@ -211,6 +216,7 @@
     function showCard(id) {
         var d = findRecord(id);
         if (!d) return;
+        if (!$('found-panel').hidden) hideFound(); // さがした場所の下のまとまりと重ねない
         var before = selectedId;
         selectedId = id;
         if (before !== null) refreshPin(before);
@@ -906,7 +912,7 @@
             $('list-count').textContent = '見つかりませんでした';
             var e2 = document.createElement('li');
             e2.className = 'list-empty';
-            e2.textContent = '「' + $('search-input').value.trim() + '」の記録は見つかりませんでした。\nちがう言葉でさがしてください。';
+            e2.textContent = '「' + $('search-input').value.trim() + '」の記録は見つかりませんでした。\nちがう言葉でさがしてください。\n記録にない場所は、上の「住所・駅名で地図をさがす」でさがせます。';
             e2.style.whiteSpace = 'pre-line';
             ul.appendChild(e2);
             return;
@@ -986,6 +992,146 @@
     $('open-list').addEventListener('click', openList);
     $('list-close').addEventListener('click', function () { closeSheet($('list-sheet')); });
     $('search-input').addEventListener('input', renderList);
+
+    // ---------- 住所・駅名で地図をさがす（国土地理院の住所検索を「ためし」に使う） ----------
+    // 問い合わせるのは「さがす」をおしたときだけ。止まっていても、記録やほかの機能はそのまま使える
+    var Address = window.GenbaAddress;
+    var ADDRESS_DOWN = '今は住所でさがせません。地図を動かして、場所をおして記録できます。';
+    var found = { item: null, marker: null };
+
+    function addressNotFound(q) {
+        return '「' + q + '」の場所は見つかりませんでした。\nちがう言葉でさがすか、地図を動かして、場所をおして記録できます。';
+    }
+
+    function openPlace(text) {
+        $('place-input').value = text || '';
+        $('place-status').textContent = '';
+        $('place-items').textContent = '';
+        openSheet($('place-sheet'));
+        $('place-input').focus();
+    }
+
+    function setPlaceBusy(on) {
+        var b = $('place-go');
+        b.disabled = on;
+        b.textContent = on ? 'さがしています…' : '🔍 さがす';
+    }
+
+    function runPlaceSearch() {
+        var q = $('place-input').value.trim();
+        var ul = $('place-items');
+        if (!q) {
+            $('place-status').textContent = '住所や駅の名前を入れてから、「さがす」をおしてください。';
+            $('place-input').focus();
+            return;
+        }
+        if ($('place-go').disabled) return; // さがしている間は、もう一度おしても問い合わせない
+        setPlaceBusy(true);
+        $('place-status').textContent = 'さがしています…';
+        ul.textContent = '';
+        Address.search(q).then(function (r) {
+            setPlaceBusy(false);
+            if (!r.ok) {
+                if (r.reason !== 'busy') $('place-status').textContent = ADDRESS_DOWN;
+                return;
+            }
+            if (r.items.length === 0) {
+                $('place-status').textContent = addressNotFound(q);
+                return;
+            }
+            $('place-status').textContent = r.items.length + '件 見つかりました。見たい場所をおしてください。';
+            r.items.forEach(function (it) {
+                var li = document.createElement('li');
+                var b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'list-item';
+                var ic = document.createElement('span');
+                ic.className = 'list-item-icon';
+                ic.setAttribute('aria-hidden', 'true');
+                ic.textContent = '📍';
+                var tx = document.createElement('span');
+                tx.className = 'list-item-text';
+                var t = document.createElement('span');
+                t.className = 'list-item-memo';
+                t.textContent = it.title;
+                tx.appendChild(t);
+                if (here.status === 'on' && here.pos) {
+                    var dist = document.createElement('span');
+                    dist.className = 'list-item-distance';
+                    dist.textContent = distanceText(distanceMeters(here.pos, it));
+                    tx.appendChild(dist);
+                }
+                var go = document.createElement('span');
+                go.className = 'list-item-go';
+                go.textContent = '地図で見る';
+                b.appendChild(ic);
+                b.appendChild(tx);
+                b.appendChild(go);
+                b.addEventListener('click', function () { showFound(it); });
+                li.appendChild(b);
+                ul.appendChild(li);
+            });
+        }, function () {
+            setPlaceBusy(false);
+            $('place-status').textContent = ADDRESS_DOWN;
+        });
+    }
+
+    // さがした場所を地図に出して、下に「ここを記録する」を出す
+    function showFound(it) {
+        $('place-sheet').hidden = true;
+        $('list-sheet').hidden = true;
+        hideCard();
+        clearFound();
+        found.item = it;
+        found.marker = L.marker([it.lat, it.lng], {
+            interactive: false,
+            keyboard: false,
+            zIndexOffset: 1000,
+            icon: L.divIcon({
+                className: 'found-pin',
+                html: '<span class="found-pin-label">さがした場所</span><span class="found-pin-mark">📍</span>',
+                iconSize: [120, 70],
+                iconAnchor: [60, 68]
+            })
+        }).addTo(map);
+        $('found-title').textContent = it.title;
+        $('found-distance').textContent = here.status === 'on' && here.pos
+            ? 'いまの場所から ' + distanceText(distanceMeters(here.pos, it)) : '';
+        $('found-distance').hidden = !$('found-distance').textContent;
+        $('main-panel').hidden = true;
+        $('found-panel').hidden = false;
+        map.setView([it.lat, it.lng], 17, { animate: false });
+        // 下のまとまりにかくれないように、少し上に見せる
+        map.panBy([0, Math.round($('found-panel').offsetHeight / 2)], { animate: false });
+        var title = $('found-title');
+        title.setAttribute('tabindex', '-1');
+        title.focus();
+    }
+
+    function clearFound() {
+        if (found.marker) map.removeLayer(found.marker);
+        found.marker = null;
+        found.item = null;
+    }
+
+    function hideFound() {
+        clearFound();
+        $('found-panel').hidden = true;
+        $('main-panel').hidden = false;
+    }
+
+    $('open-place').addEventListener('click', function () { openPlace($('search-input').value.trim()); });
+    $('place-close').addEventListener('click', function () { closeSheet($('place-sheet')); });
+    $('place-form').addEventListener('submit', function (e) { e.preventDefault(); runPlaceSearch(); });
+    $('found-close').addEventListener('click', hideFound);
+    $('found-go').addEventListener('click', function () { if (found.item) openRoute(found.item); });
+    $('found-record').addEventListener('click', function () {
+        var it = found.item;
+        if (!it) return;
+        hideFound();
+        openEditorNew({ lat: it.lat, lng: it.lng }, 'さがした場所を記録する');
+    });
 
     // ---------- 場所を仲間に送る ----------
     function shareText(d) {
@@ -1277,6 +1423,7 @@
     }
 
     function closeVoice() {
+        voiceToken++;
         if (voice.session) voice.session.stop();
         voice.session = null;
         $('voice').hidden = true;
@@ -1341,6 +1488,7 @@
         $('voice-heard').hidden = true;
         $('voice-meaning').hidden = true;
         $('voice-choices').hidden = true;
+        $('voice-source').hidden = true;
         voiceButtons([{ label: 'やめる', kind: 'secondary', id: 'voice-stop', onClick: closeVoice }]);
         $('voice').hidden = false;
         $('voice-stop').focus();
@@ -1368,6 +1516,7 @@
         $('voice-heard').hidden = true;
         $('voice-meaning').hidden = true;
         $('voice-choices').hidden = true;
+        $('voice-source').hidden = true;
         voiceButtons([
             { label: 'もう一度話す', kind: 'primary', onClick: function () { listenNow(mode); } },
             { label: mode === 'command' ? '文字でさがす' : '文字で入れる', kind: 'secondary', onClick: function () { closeVoice(); typeInstead(mode); } },
@@ -1441,8 +1590,87 @@
         });
     }
 
+    var voiceToken = 0;
+
+    function placeChoice(title, sub, onGo, label) {
+        var li = document.createElement('li');
+        li.className = 'voice-choice';
+        var ic = document.createElement('span');
+        ic.className = 'voice-choice-icon';
+        ic.setAttribute('aria-hidden', 'true');
+        ic.textContent = '📍';
+        var tx = document.createElement('span');
+        tx.className = 'voice-choice-text';
+        var t = document.createElement('span');
+        t.className = 'voice-choice-memo';
+        t.textContent = title;
+        tx.appendChild(t);
+        if (sub) {
+            var s2 = document.createElement('span');
+            s2.className = 'voice-choice-sub';
+            s2.textContent = sub;
+            tx.appendChild(s2);
+        }
+        var go = document.createElement('button');
+        go.type = 'button';
+        go.className = 'button button-primary';
+        go.textContent = '行く';
+        go.setAttribute('aria-label', label);
+        go.addEventListener('click', onGo);
+        li.appendChild(ic);
+        li.appendChild(tx);
+        li.appendChild(go);
+        return li;
+    }
+
+    // 声の「〇〇へ行く」で、記録になかった場所を住所・駅名でさがす
+    function voiceAddressSearch(place) {
+        var token = ++voiceToken;
+        var meaning = $('voice-meaning');
+        var btn = $('voice-address');
+        if (btn) { btn.disabled = true; btn.textContent = 'さがしています…'; }
+        meaning.textContent = '「' + place + '」を住所・駅名でさがしています…';
+        var again = { label: 'もう一度話す', kind: 'secondary', onClick: function () { listenNow('command'); } };
+        var stop = { label: 'やめる', kind: 'secondary', onClick: closeVoice };
+        Address.search(place).then(function (r) {
+            if (token !== voiceToken || voice.mode !== 'command') return; // とじた・言葉を直したあとなら使わない
+            $('voice-source').hidden = false;
+            if (!r.ok) {
+                meaning.textContent = ADDRESS_DOWN;
+                voiceButtons([again, stop]);
+                return;
+            }
+            if (r.items.length === 0) {
+                meaning.textContent = NOT_FOUND;
+                voiceButtons([
+                    again,
+                    { label: '文字でさがす', kind: 'secondary', onClick: function () { closeVoice(); openPlace(place); } },
+                    stop
+                ]);
+                return;
+            }
+            var useDistance = here.status === 'on' && !!here.pos;
+            var items = r.items.slice(0, 5).map(function (it) { return { it: it, m: useDistance ? distanceMeters(here.pos, it) : null }; });
+            if (useDistance) items.sort(function (a, b) { return a.m - b.m; });
+            meaning.textContent = '住所・駅名で ' + items.length + '件 見つかりました。\n' +
+                (useDistance && items.length > 1 ? '近い順にならべました。' : '') + '行きたい場所の「行く」をおしてください。';
+            var ul = $('voice-choices');
+            ul.textContent = '';
+            items.forEach(function (x) {
+                ul.appendChild(placeChoice(x.it.title, x.m !== null ? distanceText(x.m) : '', function () {
+                    closeVoice();
+                    openRoute(x.it);
+                }, x.it.title + ' へ行く'));
+            });
+            ul.hidden = false;
+            voiceButtons([again, stop]);
+        });
+    }
+
     // 声の操作：聞き取った言葉（直したら、直した言葉）から、することを決めて見せる
     function updateCommand() {
+        voiceToken++; // 前にたのんだ住所さがしの答えは、もう使わない
+        $('voice-source').hidden = true;
         var cmd = Voice.parseCommand($('voice-text').value);
         var meaning = $('voice-meaning');
         var ul = $('voice-choices');
@@ -1467,12 +1695,13 @@
         if (cmd.type === 'go') {
             var found = findPlaces(cmd.place);
             if (found.length === 0) {
-                meaning.textContent = '「' + cmd.place + '」の記録は、' + NOT_FOUND;
+                // 自分の記録にないときは、住所・駅名でさがす（さがすのは、ボタンをおしたときだけ）
+                meaning.textContent = '「' + cmd.place + '」の記録はありません。\n住所や駅の名前として、地図でさがせます。';
                 voiceButtons([
-                    again,
-                    { label: '文字でさがす', kind: 'secondary', onClick: function () { closeVoice(); openList(); $('search-input').value = cmd.place; renderList(); $('search-input').focus(); } },
-                    stop
+                    { label: '「' + cmd.place + '」を住所・駅名でさがす', kind: 'primary', id: 'voice-address', onClick: function () { voiceAddressSearch(cmd.place); } },
+                    again, stop
                 ]);
+                $('voice-source').hidden = false;
                 return;
             }
             meaning.textContent = found.length === 1
@@ -1528,7 +1757,9 @@
         if (!$('voice').hidden) { closeVoice(); return; }
         if (moving) { endMove(false); return; }
         if (!$('editor').hidden) { cancelEditor(); return; }
+        if (!$('place-sheet').hidden) { closeSheet($('place-sheet')); return; }
         if (!$('list-sheet').hidden) { closeSheet($('list-sheet')); return; }
+        if (!$('found-panel').hidden) { hideFound(); return; }
         if (!$('point-card').hidden) hideCard();
     });
 

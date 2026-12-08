@@ -188,6 +188,14 @@ const rect = (page, sel) => page.evaluate(s => { const r = document.querySelecto
   {
     const { ctx, page, errors } = await newPage(browser, { viewport: { width: 320, height: 640 }, geolocation: HERE, permissions: ['geolocation'] });
     await seed(page, { voiceExplained: true });
+    // 住所さがし（国土地理院）のかわり。「うらぐち」は見つからない、「コンビニ」はサービスが止まっている
+    const asked = [];
+    await page.route('https://msearch.gsi.go.jp/**', r => {
+      const q = new globalThis.URL(r.request().url()).searchParams.get('q'); asked.push(q);
+      if (q === 'コンビニ') return r.fulfill({ status: 503, body: 'down' });
+      if (q === '東京駅') return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify([{ geometry: { coordinates: [139.7671, 35.6812], type: 'Point' }, type: 'Feature', properties: { addressCode: '', title: '東京駅（見本）' } }]) });
+      return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '[]' });
+    });
     await page.goto(URL);
     await page.waitForSelector('.me-wrap');
     await measure(page, '3 幅320 地図');
@@ -195,7 +203,12 @@ const rect = (page, sel) => page.evaluate(s => { const r = document.querySelecto
     // 聞きまちがい → 直すと候補が出る
     await page.click('#voice-command');
     await say(page, 'うらぐちへいく');
-    check('[3] 聞きまちがい：見つからないと、どうすればいいかを出す', (await text(page, '#voice-meaning')).includes('見つかりませんでした。もう一度話すか、文字でさがしてください。'), await text(page, '#voice-meaning'));
+    check('[3] 記録にないときは、住所・駅名でさがすボタンを出す', (await text(page, '#voice-meaning')).includes('記録はありません') && await page.isVisible('#voice-address'), await text(page, '#voice-meaning'));
+    check('[3] ボタンをおすまで、住所さがしは問い合わせない', asked.length === 0);
+    check('[3] 住所さがしの出どころ（国土地理院）を書く', await page.isVisible('#voice-source') && (await text(page, '#voice-source')).includes('国土地理院'));
+    await page.click('#voice-address');
+    await page.waitForFunction(() => document.getElementById('voice-meaning').textContent.includes('見つかりませんでした'));
+    check('[3] 住所でも見つからないと「もう一度話すか、文字でさがしてください」', (await text(page, '#voice-meaning')) === '見つかりませんでした。もう一度話すか、文字でさがしてください。' && asked.length === 1, await text(page, '#voice-meaning'));
     await page.screenshot({ path: OUT + '/v3-notfound.png' });
     await page.fill('#voice-text', '裏口へいく');
     check('[3] 聞き取った言葉を直すと、その場で候補が出る', (await page.$$('#voice-choices li')).length === 1);
@@ -210,9 +223,28 @@ const rect = (page, sel) => page.evaluate(s => { const r = document.querySelecto
     // 記録にない場所 → 文字でさがす
     await voiceBtn(page, 'もう一度話す');
     await say(page, 'コンビニへ行く');
-    await voiceBtn(page, '文字でさがす');
-    check('[3] 「文字でさがす」で一覧が開き、言葉が入っている', await page.isVisible('#list-sheet') && (await page.inputValue('#search-input')) === 'コンビニ');
-    await page.click('#list-close');
+    await page.click('#voice-address');
+    await page.waitForFunction(() => document.getElementById('voice-meaning').textContent.includes('今は'));
+    check('[3] 住所さがしが止まっていると「今は住所でさがせません…」', (await text(page, '#voice-meaning')) === '今は住所でさがせません。地図を動かして、場所をおして記録できます。');
+    await measure(page, '3 幅320 住所さがし止まり');
+    // 記録にも住所にもある → 「行く」で道案内
+    await voiceBtn(page, 'もう一度話す');
+    await say(page, '東京駅へ行く');
+    await page.click('#voice-address');
+    await page.waitForSelector('#voice-choices li');
+    check('[3] 住所・駅名で見つかると、候補と「行く」が出る', (await text(page, '#voice-choices')).includes('東京駅（見本）'));
+    check('[3] 「行く」をおすまで、地図アプリは開かない', (await page.evaluate(() => window.__opened.length)) === 0);
+    await page.click('#voice-choices button:has-text("行く")');
+    const op = await page.evaluate(() => window.__opened);
+    check('[3] 「行く」で、さがした場所へ道案内を開く', op.length === 1 && op[0].includes('35.681200'), op.join(' '));
+    await page.evaluate(() => { window.__opened.length = 0; });
+    // 住所さがしの答えが来る前にやめる → あとで答えが来ても何もしない
+    await page.click('#voice-command');
+    await say(page, 'うらぐちへいく');
+    await page.click('#voice-address');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
+    check('[3] 住所さがしの途中でやめても、声の画面は出てこない', await page.isHidden('#voice'));
 
     // マイクを許可しない
     await page.click('#voice-command');

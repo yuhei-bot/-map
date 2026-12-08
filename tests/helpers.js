@@ -52,7 +52,8 @@ async function measure(page, label) {
     });
     // 押せるもの同士が重なっていないか
     const btns = [...document.querySelectorAll('button')].filter(visible).filter(b => !b.closest('.leaflet-container'));
-    const topLayer = el => el.closest('#dialog:not([hidden])') ? 4 : el.closest('.dialog-backdrop:not([hidden])') ? 3 : el.closest('.sheet:not([hidden])') ? 2 : 1;
+    const sheets = [...document.querySelectorAll('.sheet:not([hidden])')]; // あとに書いたものが上にかさなる
+    const topLayer = el => el.closest('#dialog:not([hidden])') ? 100 : el.closest('.dialog-backdrop:not([hidden])') ? 99 : el.closest('.sheet:not([hidden])') ? 2 + sheets.indexOf(el.closest('.sheet')) : 1;
     const maxLayer = Math.max(...btns.map(topLayer));
     const front = btns.filter(b => topLayer(b) === maxLayer);
     for (let i = 0; i < front.length; i++) for (let j = i + 1; j < front.length; j++) {

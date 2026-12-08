@@ -73,6 +73,21 @@
         <p class="hint">地図をおしても、その場所を記録できます。</p>
     </div>
 
+    <!-- 画面の下：住所・駅名でさがした場所 -->
+    <div id="found-panel" class="bottom-panel" role="region" aria-labelledby="found-title" hidden>
+        <p class="found-kicker">さがした場所</p>
+        <h2 id="found-title" class="found-title"></h2>
+        <p id="found-distance" class="card-distance"></p>
+        <p class="source-text">住所のさがし方：国土地理院（ためしに使っています）</p>
+        <button type="button" id="found-record" class="button button-primary button-main">
+            <span aria-hidden="true">📍</span> ここを記録する
+        </button>
+        <div class="button-row">
+            <button type="button" id="found-close" class="button button-secondary">とじる</button>
+            <button type="button" id="found-go" class="button button-secondary">この場所へ行く</button>
+        </div>
+    </div>
+
     <!-- 画面の下：地図のしるしをおしたときに出るカード -->
     <div id="point-card" class="bottom-panel" hidden>
         <div class="card-head">
@@ -184,6 +199,9 @@
             <button type="button" id="voice-search" class="button button-secondary button-wide">
                 <span aria-hidden="true">🎤</span> 声でさがす
             </button>
+            <button type="button" id="open-place" class="button button-secondary button-wide">
+                <span aria-hidden="true">🗺️</span> 住所・駅名で地図をさがす
+            </button>
         </div>
         <p id="list-count" class="sub-text list-count" role="status"></p>
         <p id="list-order" class="sub-text list-count"></p>
@@ -214,6 +232,24 @@
     </div>
 
     <!-- 確認・お知らせの小さな画面 -->
+    <!-- 住所・駅名で地図をさがす（「さがす」をおしたときだけ問い合わせる） -->
+    <div id="place-sheet" class="sheet sheet-scroll" role="dialog" aria-modal="true" aria-labelledby="place-title" hidden>
+        <div class="sheet-header">
+            <button type="button" id="place-close" class="button button-secondary button-header"><span aria-hidden="true">←</span> もどる</button>
+            <h2 id="place-title" class="sheet-title">住所・駅名で地図をさがす</h2>
+        </div>
+        <form id="place-form" class="list-search" autocomplete="off">
+            <label for="place-input" class="field-label">住所や駅の名前</label>
+            <input id="place-input" type="text" enterkeyhint="search" class="text-input" placeholder="れい：東京駅、千代田区丸の内" maxlength="100">
+            <button type="submit" id="place-go" class="button button-primary button-wide">
+                <span aria-hidden="true">🔍</span> さがす
+            </button>
+            <p class="source-text">住所のさがし方：国土地理院（ためしに使っています）</p>
+        </form>
+        <p id="place-status" class="sub-text list-count place-status" role="status"></p>
+        <ul id="place-items" class="list-items"></ul>
+    </div>
+
     <!-- 声の入力：聞く → 聞き取った言葉を見せる（直せる） → ボタンで決める -->
     <div id="voice" class="dialog-backdrop" hidden>
         <div class="dialog voice-box" role="dialog" aria-modal="true" aria-labelledby="voice-title">
@@ -225,6 +261,7 @@
             </div>
             <p id="voice-meaning" class="voice-meaning" hidden></p>
             <ul id="voice-choices" class="voice-choices" hidden></ul>
+            <p id="voice-source" class="source-text" hidden>住所のさがし方：国土地理院（ためしに使っています）</p>
             <div id="voice-buttons" class="button-row button-col"></div>
         </div>
     </div>
@@ -245,6 +282,7 @@
     <script src="js/storage.js"></script>
     <script src="js/backup.js"></script>
     <script src="js/voice.js"></script>
+    <script src="js/address.js"></script>
     <script src="js/app.js"></script>
 </body>
 </html>

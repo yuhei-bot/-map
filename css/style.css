@@ -626,3 +626,41 @@ h2, h3, p { margin: 0; }
     border-radius: 12px;
     padding: 10px 12px;
 }
+
+/* ---------- 声の入力 ---------- */
+#voice-memo { margin-top: 8px; }
+.voice-box { max-height: 100%; overflow-y: auto; }
+.voice-heard { display: flex; flex-direction: column; gap: 8px; }
+.voice-text { resize: vertical; line-height: 1.6; }
+.voice-meaning {
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 1.6;
+    padding: 12px 14px;
+    background: #eff6ff;      /* うすい青。文字は濃い色なので差は十分 */
+    border: 2px solid #1d4ed8;
+    border-radius: 12px;
+    white-space: pre-line;
+}
+.voice-choices { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.voice-choice {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px;
+    border: 2px solid var(--border);
+    border-radius: 12px;
+}
+.voice-choice-icon { flex: none; font-size: 28px; }
+.voice-choice-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.voice-choice-memo {
+    font-size: 17px;
+    font-weight: 700;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+}
+.voice-choice-sub { font-size: 15px; color: var(--text); }
+.voice-choice .button { flex: none; min-width: 88px; }

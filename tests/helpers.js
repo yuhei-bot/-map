@@ -52,11 +52,14 @@ async function measure(page, label) {
     });
     // 押せるもの同士が重なっていないか
     const btns = [...document.querySelectorAll('button')].filter(visible).filter(b => !b.closest('.leaflet-container'));
-    const topLayer = el => el.closest('#dialog:not([hidden])') ? 3 : el.closest('.sheet:not([hidden])') ? 2 : 1;
+    const topLayer = el => el.closest('#dialog:not([hidden])') ? 4 : el.closest('.dialog-backdrop:not([hidden])') ? 3 : el.closest('.sheet:not([hidden])') ? 2 : 1;
     const maxLayer = Math.max(...btns.map(topLayer));
     const front = btns.filter(b => topLayer(b) === maxLayer);
     for (let i = 0; i < front.length; i++) for (let j = i + 1; j < front.length; j++) {
       const a = front[i].getBoundingClientRect(), c = front[j].getBoundingClientRect();
+      // 下に固定したボタン（保存する など）の下を、中身がスクロールで通るのは重なりではない
+      const inFooter = el => !!el.closest('.sheet-footer');
+      if (inFooter(front[i]) !== inFooter(front[j]) && front[i].closest('.sheet') === front[j].closest('.sheet')) continue;
       if (a.left < c.right - 1 && c.left < a.right - 1 && a.top < c.bottom - 1 && c.top < a.bottom - 1) overlaps.push(front[i].textContent.trim().slice(0, 8) + '×' + front[j].textContent.trim().slice(0, 8));
     }
     const main = document.getElementById('record-here').getBoundingClientRect();

@@ -977,12 +977,13 @@
         map.panBy([0, Math.round(h / 2)], { animate: false });
     }
 
-    $('open-list').addEventListener('click', function () {
+    function openList() {
         renderList();
         renderBackupInfo();
         renderInstall();
         openSheet($('list-sheet'));
-    });
+    }
+    $('open-list').addEventListener('click', openList);
     $('list-close').addEventListener('click', function () { closeSheet($('list-sheet')); });
     $('search-input').addEventListener('input', renderList);
 
@@ -1249,9 +1250,282 @@
     }
 
     // ---------- キーボードの「Esc」で、いちばん上の画面をとじる ----------
+    // ---------- 声で入れる・声で操作する ----------
+    // 流れ：聞く → 聞き取った言葉を見せる（直せる） → 人がボタンをおして決める。勝手には動かない
+    var Voice = window.GenbaVoice;
+    var VOICE_EXPLAINED = 'genba_voice_explained';
+    var voice = { mode: null, session: null, focusBefore: null };
+    var VOICE_TITLES = { memo: '🎤 声でメモ', search: '🎤 声でさがす', command: '🎤 声で操作' };
+    var NOT_FOUND = '見つかりませんでした。もう一度話すか、文字でさがしてください。';
+
+    function voiceExplained() {
+        try { return localStorage.getItem(VOICE_EXPLAINED) === '1'; } catch (e) { return false; }
+    }
+
+    function voiceButtons(list) {
+        var row = $('voice-buttons');
+        row.textContent = '';
+        list.forEach(function (b) {
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'button ' + (b.kind === 'primary' ? 'button-primary' : 'button-secondary');
+            btn.textContent = b.label;
+            if (b.id) btn.id = b.id;
+            btn.addEventListener('click', b.onClick);
+            row.appendChild(btn);
+        });
+    }
+
+    function closeVoice() {
+        if (voice.session) voice.session.stop();
+        voice.session = null;
+        $('voice').hidden = true;
+        var back = voice.focusBefore;
+        voice.mode = null;
+        if (back && back.focus && document.body.contains(back)) back.focus();
+    }
+
+    // 声が使えないときは、文字で入れる場所へ案内する
+    function typeInstead(mode) {
+        if (mode === 'memo') {
+            $('memo-input').focus();
+        } else if (mode === 'search') {
+            $('search-input').focus();
+        } else {
+            openList();
+            $('search-input').focus();
+        }
+    }
+
+    function cannotUseVoice(mode, why) {
+        showDialog('声の入力は今は使えません', why + '\n文字で入れてください。', [
+            { label: 'とじる', kind: 'secondary' },
+            { label: mode === 'command' ? '文字でさがす' : '文字で入れる', kind: 'primary', onClick: function () { typeInstead(mode); } }
+        ]);
+    }
+
+    function startVoice(mode) {
+        if (!Voice.supported()) {
+            cannotUseVoice(mode, 'このスマホ（ブラウザ）では、声の入力が使えません。');
+            return;
+        }
+        if (navigator.onLine === false) {
+            cannotUseVoice(mode, '電波がないので、声の入力が使えません。');
+            return;
+        }
+        if (voiceExplained()) { listenNow(mode); return; }
+        // はじめての時だけ、マイクを何に使うか、声がどこで処理されるかを先に説明する
+        showDialog('マイクを使います',
+            '話した言葉を文字にするために、スマホのマイクを使います。\n' +
+            '声は、文字にするために Google や Apple のコンピューターに送られて処理されることがあります。声の録音は、このアプリには残りません。\n' +
+            'このあと出るたずねる画面で「許可」をおしてください。', [
+                { label: 'やめる', kind: 'secondary' },
+                {
+                    label: 'つづける', kind: 'primary', onClick: function () {
+                        try { localStorage.setItem(VOICE_EXPLAINED, '1'); } catch (e) { /* 次もまた説明するだけ */ }
+                        listenNow(mode);
+                    }
+                }
+            ]);
+    }
+
+    function listenNow(mode) {
+        if (voice.session) voice.session.stop();
+        if ($('voice').hidden) voice.focusBefore = document.activeElement;
+        voice.mode = mode;
+        $('voice-title').textContent = VOICE_TITLES[mode];
+        $('voice-status').hidden = false;
+        $('voice-status').textContent = mode === 'command'
+            ? '聞いています。話してください。\n「〇〇へ行く」か「ここを記録」と話してください。'
+            : '聞いています。話してください。';
+        $('voice-heard').hidden = true;
+        $('voice-meaning').hidden = true;
+        $('voice-choices').hidden = true;
+        voiceButtons([{ label: 'やめる', kind: 'secondary', id: 'voice-stop', onClick: closeVoice }]);
+        $('voice').hidden = false;
+        $('voice-stop').focus();
+        voice.session = Voice.listen({
+            result: function (text) { voice.session = null; showHeard(text); },
+            error: function (code) { voice.session = null; showVoiceError(code); }
+        });
+    }
+
+    function showVoiceError(code) {
+        var mode = voice.mode;
+        if (!mode) return;
+        var msg;
+        if (code === 'not-allowed' || code === 'service-not-allowed') {
+            msg = 'マイクを使うことが許可されていません。\nスマホの「設定」でマイクを「許可」にするか、文字で入れてください。';
+        } else if (code === 'network') {
+            msg = '声の入力は今は使えません。電波が弱いかもしれません。\n文字で入れてください。';
+        } else if (code === 'not-supported' || code === 'audio-capture') {
+            msg = '声の入力は今は使えません。\n文字で入れてください。';
+        } else {
+            msg = '声が聞き取れませんでした。\nもう一度話すか、文字で入れてください。';
+        }
+        $('voice-status').hidden = false;
+        $('voice-status').textContent = msg;
+        $('voice-heard').hidden = true;
+        $('voice-meaning').hidden = true;
+        $('voice-choices').hidden = true;
+        voiceButtons([
+            { label: 'もう一度話す', kind: 'primary', onClick: function () { listenNow(mode); } },
+            { label: mode === 'command' ? '文字でさがす' : '文字で入れる', kind: 'secondary', onClick: function () { closeVoice(); typeInstead(mode); } },
+            { label: 'とじる', kind: 'secondary', onClick: closeVoice }
+        ]);
+        $('voice-buttons').firstChild.focus();
+    }
+
+    // 聞き取った言葉を見せる。まちがっていたら、ここで直せる
+    function showHeard(text) {
+        var mode = voice.mode;
+        if (!mode) return;
+        // 説明は「聞き取った言葉（まちがっていたら、直せます）」の見出しだけにする（同じことを2回書かない）
+        $('voice-status').textContent = '';
+        $('voice-status').hidden = true;
+        $('voice-text').value = text;
+        $('voice-heard').hidden = false;
+        if (mode === 'command') {
+            updateCommand();
+        } else {
+            voiceButtons([
+                { label: mode === 'memo' ? 'メモに入れる' : 'この言葉でさがす', kind: 'primary', id: 'voice-ok', onClick: applyHeard },
+                { label: 'もう一度話す', kind: 'secondary', onClick: function () { listenNow(mode); } },
+                { label: 'やめる', kind: 'secondary', onClick: closeVoice }
+            ]);
+        }
+        // 文字の欄に合わせると、スマホのキーボードが出てボタンがかくれるので、見出しに合わせる
+        var title = $('voice-title');
+        title.setAttribute('tabindex', '-1');
+        title.focus();
+    }
+
+    function applyHeard() {
+        var text = $('voice-text').value.trim();
+        var mode = voice.mode;
+        if (!text) {
+            $('voice-status').hidden = false;
+            $('voice-status').textContent = '言葉が空です。もう一度話すか、文字で入れてください。';
+            return;
+        }
+        closeVoice();
+        if (mode === 'memo') {
+            // いま書いてあるメモは消さずに、うしろに足す
+            var box = $('memo-input');
+            var now = box.value.replace(/\s+$/, '');
+            box.value = now ? now + '\n' + text : text;
+            box.dispatchEvent(new Event('input'));
+            showToast('メモに入れました。「保存する」をおすと残ります');
+        } else {
+            $('search-input').value = text;
+            renderList();
+            $('search-input').focus();
+        }
+    }
+
+    // 自分の記録から、言われた場所をさがす（近い順。位置がわからないときは★と新しい順）
+    function findPlaces(place) {
+        var q = Voice.normalize(place);
+        if (!q) return [];
+        var useDistance = here.status === 'on' && !!here.pos;
+        return usableRecords().map(function (d, i) {
+            return { d: d, i: i, m: useDistance ? distanceMeters(here.pos, d) : null };
+        }).filter(function (x) {
+            var memo = Voice.normalize(x.d.text);
+            var name = Voice.normalize(iconName(x.d.icon));
+            return (memo && memo.indexOf(q) !== -1) || (name && (name.indexOf(q) !== -1 || q.indexOf(name) !== -1));
+        }).sort(function (a, b) {
+            if (useDistance) return a.m - b.m;
+            if (!!a.d.isFav !== !!b.d.isFav) return a.d.isFav ? -1 : 1;
+            return b.i - a.i;
+        });
+    }
+
+    // 声の操作：聞き取った言葉（直したら、直した言葉）から、することを決めて見せる
+    function updateCommand() {
+        var cmd = Voice.parseCommand($('voice-text').value);
+        var meaning = $('voice-meaning');
+        var ul = $('voice-choices');
+        ul.textContent = '';
+        ul.hidden = true;
+        meaning.hidden = false;
+        var again = { label: 'もう一度話す', kind: 'secondary', onClick: function () { listenNow('command'); } };
+        var stop = { label: 'やめる', kind: 'secondary', onClick: closeVoice };
+
+        if (cmd.type === 'record') {
+            meaning.textContent = 'いまの場所で、記録の画面を開きます。\n（保存は、あとで自分で「保存する」をおします）';
+            voiceButtons([
+                {
+                    label: '記録の画面を開く', kind: 'primary', id: 'voice-ok', onClick: function () {
+                        closeVoice();
+                        explainLocationThen(findCurrentPlace);
+                    }
+                }, again, stop
+            ]);
+            return;
+        }
+        if (cmd.type === 'go') {
+            var found = findPlaces(cmd.place);
+            if (found.length === 0) {
+                meaning.textContent = '「' + cmd.place + '」の記録は、' + NOT_FOUND;
+                voiceButtons([
+                    again,
+                    { label: '文字でさがす', kind: 'secondary', onClick: function () { closeVoice(); openList(); $('search-input').value = cmd.place; renderList(); $('search-input').focus(); } },
+                    stop
+                ]);
+                return;
+            }
+            meaning.textContent = found.length === 1
+                ? '「' + cmd.place + '」の記録が見つかりました。\n「行く」をおすと、地図アプリで道案内を開きます。'
+                : '「' + cmd.place + '」の記録が ' + found.length + '件 見つかりました。\n' +
+                  (found[0].m !== null ? '近い順にならべました。' : '') + '行きたい場所の「行く」をおしてください。';
+            found.slice(0, 10).forEach(function (x) {
+                var li = document.createElement('li');
+                li.className = 'voice-choice';
+                var ic = document.createElement('span');
+                ic.className = 'voice-choice-icon';
+                ic.setAttribute('aria-hidden', 'true');
+                ic.textContent = x.d.icon || '📍';
+                var tx = document.createElement('span');
+                tx.className = 'voice-choice-text';
+                var memo = document.createElement('span');
+                memo.className = 'voice-choice-memo';
+                memo.textContent = memoOf(x.d);
+                var sub = document.createElement('span');
+                sub.className = 'voice-choice-sub';
+                sub.textContent = (x.d.isFav ? '★ ' : '') + iconName(x.d.icon) + (x.m !== null ? '　' + distanceText(x.m) : '');
+                tx.appendChild(memo);
+                tx.appendChild(sub);
+                var go = document.createElement('button');
+                go.type = 'button';
+                go.className = 'button button-primary';
+                go.textContent = '行く';
+                go.setAttribute('aria-label', memoOf(x.d) + ' へ行く');
+                go.addEventListener('click', function () { closeVoice(); openRoute(x.d); });
+                li.appendChild(ic);
+                li.appendChild(tx);
+                li.appendChild(go);
+                ul.appendChild(li);
+            });
+            ul.hidden = false;
+            voiceButtons([again, stop]);
+            return;
+        }
+        meaning.textContent = 'わかりませんでした。\n「〇〇へ行く」か「ここを記録」と話してください。';
+        voiceButtons([Object.assign({}, again, { kind: 'primary' }), stop]);
+    }
+
+    $('voice-text').addEventListener('input', function () {
+        if (voice.mode === 'command') updateCommand();
+    });
+    $('voice-memo').addEventListener('click', function () { startVoice('memo'); });
+    $('voice-search').addEventListener('click', function () { startVoice('search'); });
+    $('voice-command').addEventListener('click', function () { startVoice('command'); });
+
     document.addEventListener('keydown', function (e) {
         if (e.key !== 'Escape') return;
         if (!$('dialog').hidden) return; // 確認の画面は、ボタンでえらんでもらう
+        if (!$('voice').hidden) { closeVoice(); return; }
         if (moving) { endMove(false); return; }
         if (!$('editor').hidden) { cancelEditor(); return; }
         if (!$('list-sheet').hidden) { closeSheet($('list-sheet')); return; }

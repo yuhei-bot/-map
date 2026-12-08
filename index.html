@@ -62,9 +62,14 @@
         <button type="button" id="record-here" class="button button-primary button-main">
             <span aria-hidden="true">📍</span> いまの場所を記録する
         </button>
-        <button type="button" id="open-list" class="button button-secondary">
-            <span aria-hidden="true">📋</span> 記録を見る・さがす
-        </button>
+        <div class="button-row">
+            <button type="button" id="open-list" class="button button-secondary">
+                <span aria-hidden="true">📋</span> 記録を見る
+            </button>
+            <button type="button" id="voice-command" class="button button-secondary">
+                <span aria-hidden="true">🎤</span> 声で操作
+            </button>
+        </div>
         <p class="hint">地図をおしても、その場所を記録できます。</p>
     </div>
 
@@ -126,6 +131,9 @@
             <section class="field">
                 <label for="memo-input" class="field-label">メモ</label>
                 <textarea id="memo-input" class="text-input memo-input" rows="3"></textarea>
+                <button type="button" id="voice-memo" class="button button-secondary button-wide">
+                    <span aria-hidden="true">🎤</span> 声でメモ
+                </button>
             </section>
 
             <section class="field">
@@ -173,6 +181,9 @@
         <div class="list-search">
             <label for="search-input" class="field-label">ことばでさがす</label>
             <input id="search-input" type="text" enterkeyhint="search" class="text-input" placeholder="れい：工事、入口" autocomplete="off">
+            <button type="button" id="voice-search" class="button button-secondary button-wide">
+                <span aria-hidden="true">🎤</span> 声でさがす
+            </button>
         </div>
         <p id="list-count" class="sub-text list-count" role="status"></p>
         <p id="list-order" class="sub-text list-count"></p>
@@ -203,6 +214,21 @@
     </div>
 
     <!-- 確認・お知らせの小さな画面 -->
+    <!-- 声の入力：聞く → 聞き取った言葉を見せる（直せる） → ボタンで決める -->
+    <div id="voice" class="dialog-backdrop" hidden>
+        <div class="dialog voice-box" role="dialog" aria-modal="true" aria-labelledby="voice-title">
+            <h2 id="voice-title" class="dialog-title"></h2>
+            <p id="voice-status" class="dialog-message" role="status"></p>
+            <div id="voice-heard" class="voice-heard" hidden>
+                <label for="voice-text" class="field-label">聞き取った言葉（まちがっていたら、直せます）</label>
+                <textarea id="voice-text" class="text-input voice-text" rows="2"></textarea>
+            </div>
+            <p id="voice-meaning" class="voice-meaning" hidden></p>
+            <ul id="voice-choices" class="voice-choices" hidden></ul>
+            <div id="voice-buttons" class="button-row button-col"></div>
+        </div>
+    </div>
+
     <div id="dialog" class="dialog-backdrop" hidden>
         <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="dialog-title" aria-describedby="dialog-message">
             <h2 id="dialog-title" class="dialog-title"></h2>
@@ -218,6 +244,7 @@
     <script src="js/presets.js"></script>
     <script src="js/storage.js"></script>
     <script src="js/backup.js"></script>
+    <script src="js/voice.js"></script>
     <script src="js/app.js"></script>
 </body>
 </html>

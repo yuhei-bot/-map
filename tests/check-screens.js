@@ -35,7 +35,7 @@ async function measure(page, label) {
       const s = getComputedStyle(el);
       return s.visibility !== 'hidden' && s.display !== 'none';
     }
-    const small = [], lowContrast = [], smallTargets = [];
+    const small = [], lowContrast = [], smallTargets = [], overflow = [], overlaps = [];
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     let n;
     while ((n = walker.nextNode())) {
@@ -57,13 +57,25 @@ async function measure(page, label) {
       const name = (el.textContent || el.getAttribute('aria-label') || el.id || el.tagName).trim().slice(0, 15);
       if (el.tagName === 'A') { if (r.height < 44 && el.parentElement.getBoundingClientRect().height < 44) smallTargets.push(Math.round(r.width) + 'x' + Math.round(r.height) + ':' + name); return; }
       if (r.width < 44 || r.height < 44) smallTargets.push(Math.round(r.width) + 'x' + Math.round(r.height) + ':' + name);
+      if (el.tagName === 'BUTTON' && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)) overflow.push(name);
     });
+    // 押せるもの同士が重なっていないか
+    const btns = [...document.querySelectorAll('button')].filter(visible).filter(b => !b.closest('.leaflet-container'));
+    const topLayer = el => el.closest('#dialog:not([hidden])') ? 3 : el.closest('.sheet:not([hidden])') ? 2 : 1;
+    const maxLayer = Math.max(...btns.map(topLayer));
+    const front = btns.filter(b => topLayer(b) === maxLayer);
+    for (let i = 0; i < front.length; i++) for (let j = i + 1; j < front.length; j++) {
+      const a = front[i].getBoundingClientRect(), c = front[j].getBoundingClientRect();
+      if (a.left < c.right - 1 && c.left < a.right - 1 && a.top < c.bottom - 1 && c.top < a.bottom - 1) overlaps.push(front[i].textContent.trim().slice(0, 8) + '×' + front[j].textContent.trim().slice(0, 8));
+    }
     const main = document.getElementById('record-here').getBoundingClientRect();
-    return { small, lowContrast, smallTargets, mainH: main.height };
+    return { small, lowContrast, smallTargets, overflow, overlaps, mainH: main.height, hintPx: parseFloat(getComputedStyle(document.querySelector('.hint')).fontSize) };
   });
   check(`[${label}] 13px より小さい文字がない`, r.small.length === 0, r.small.join(' / '));
   check(`[${label}] 色の差 4.5倍以上`, r.lowContrast.length === 0, r.lowContrast.join(' / '));
   check(`[${label}] 押す場所 44px 以上`, r.smallTargets.length === 0, r.smallTargets.join(' / '));
+  check(`[${label}] ボタンの文字がはみ出さない`, r.overflow.length === 0, r.overflow.join(' / '));
+  check(`[${label}] ボタン同士が重ならない`, r.overlaps.length === 0, r.overlaps.join(' / '));
   return r;
 }
 
@@ -88,6 +100,7 @@ async function newPage(browser, opts = {}) {
     await page.screenshot({ path: OUT + '/1-start.png' });
     const m = await measure(page, '1 最初の画面');
     check('[1] 「いまの場所を記録する」が 56px 以上', m.mainH >= 56, m.mainH + 'px');
+    check('[1] 「地図をおしても…」の文字が 16px 以上', m.hintPx >= 16, m.hintPx + 'px');
     await page.click('#record-here');
     check('[1] はじめに位置情報の説明が出る', await page.isVisible('text=位置情報を使います'));
     await page.screenshot({ path: OUT + '/1-explain.png' });
@@ -261,6 +274,20 @@ async function newPage(browser, opts = {}) {
     const kept = await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('field_archive_v5_broken_')).length);
     check('[4] こわれたデータは消さずに残す', kept === 1 && (await page.evaluate(() => localStorage.getItem('field_archive_v5'))) === '{こわれた');
     check('[4] エラーなし', errors.length === 0, errors.join(' | '));
+    await ctx.close();
+  }
+
+  // ===== せまい画面・スマホの「文字を大きく」設定 =====
+  for (const [w, f] of [[320, 1], [360, 1.3], [390, 1.5], [320, 2]]) {
+    const { ctx, page } = await newPage(browser, { viewport: { width: w, height: 700 } });
+    await page.goto(URL);
+    if (f !== 1) await page.evaluate(f => { const all = [...document.querySelectorAll('*')]; const fs = all.map(e => parseFloat(getComputedStyle(e).fontSize)); all.forEach((e, i) => e.style.fontSize = fs[i] * f + 'px'); }, f);
+    const r1 = await page.evaluate(() => { const b = document.getElementById('record-here'); return b.scrollWidth <= b.clientWidth + 1; });
+    check(`[幅${w} 文字${f}倍] 最初の画面のボタンがはみ出さない`, r1);
+    await page.click('#open-list');
+    const r2 = await page.evaluate(() => { const b = document.getElementById('list-close'), t = document.getElementById('list-title'); const a = b.getBoundingClientRect(), c = t.getBoundingClientRect(); return { fit: b.scrollWidth <= b.clientWidth + 1 && a.right <= innerWidth, apart: a.bottom <= c.top || c.bottom <= a.top }; });
+    check(`[幅${w} 文字${f}倍] 「地図にもどる」が切れず、題と重ならない`, r2.fit && r2.apart, JSON.stringify(r2));
+    await page.screenshot({ path: OUT + `/narrow-${w}-${f}.png` });
     await ctx.close();
   }
 

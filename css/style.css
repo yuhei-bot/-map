@@ -138,8 +138,8 @@ h2, h3, p { margin: 0; }
     gap: var(--gap);
 }
 .zoom-button {
-    width: 64px;
-    height: 64px;
+    width: 72px;
+    height: 72px;
     border-radius: 14px;
     background: var(--bg);
     color: var(--text);
@@ -154,7 +154,7 @@ h2, h3, p { margin: 0; }
     font-family: inherit;
 }
 .zoom-symbol { font-size: 26px; font-weight: 700; line-height: 1; }
-.zoom-label { font-size: 13px; font-weight: 700; line-height: 1.3; }
+.zoom-label { font-size: 16px; font-weight: 700; line-height: 1.3; }
 .zoom-button:active { background: var(--bg-soft); }
 
 /* ---------- 画面の下のまとまり ---------- */
@@ -174,8 +174,8 @@ h2, h3, p { margin: 0; }
     border-radius: 20px 20px 0 0;
 }
 .hint {
-    font-size: 14px;
-    color: var(--text-sub);
+    font-size: 16px;
+    color: var(--text);
     text-align: center;
 }
 
@@ -201,7 +201,7 @@ h2, h3, p { margin: 0; }
     -webkit-box-orient: vertical;
     overflow: hidden;
 }
-.card-sub { font-size: 14px; color: var(--text-sub); }
+.card-sub { font-size: 15px; color: var(--text-sub); }
 .card-photo {
     width: 100%;
     max-height: 140px;
@@ -238,7 +238,8 @@ h2, h3, p { margin: 0; }
 .button-danger.is-strong { background: var(--danger); color: #fff; }
 .button-main { min-height: 64px; font-size: 20px; width: 100%; }
 .button-small-wide { width: 100%; font-size: 16px; }
-.button-header { min-height: 48px; font-size: 16px; flex: none; }
+/* 「地図にもどる」は1行まるごと使う（文字が切れたり、ほかのものと重ならないように） */
+.button-header { width: 100%; min-height: 56px; font-size: 18px; white-space: normal; overflow-wrap: anywhere; justify-content: flex-start; }
 
 .button-row { display: flex; gap: var(--gap); }
 .button-row > .button { flex: 1; }
@@ -264,8 +265,8 @@ h2, h3, p { margin: 0; }
 }
 .sheet-header {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
+    flex-direction: column;
+    align-items: stretch;
     gap: var(--gap);
     padding: 16px calc(16px + var(--safe-right)) 8px calc(16px + var(--safe-left));
 }
@@ -318,7 +319,7 @@ h2, h3, p { margin: 0; }
     position: relative;
 }
 .icon-choice-symbol { font-size: 28px; line-height: 1.2; overflow-wrap: anywhere; }
-.icon-choice-label { font-size: 14px; font-weight: 700; line-height: 1.3; }
+.icon-choice-label { font-size: 16px; font-weight: 700; line-height: 1.3; }
 .icon-choice[aria-checked="true"] {
     border: 4px solid var(--primary);
     background: #dbeafe;   /* この上の文字は 14 倍以上 */
@@ -420,7 +421,7 @@ h2, h3, p { margin: 0; }
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-.list-item-sub { font-size: 14px; color: var(--text-sub); }
+.list-item-sub { font-size: 15px; color: var(--text-sub); }
 .list-item-go { flex: none; font-size: 15px; font-weight: 700; color: var(--primary); }
 .list-empty {
     padding: 24px 8px;

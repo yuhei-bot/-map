@@ -64,5 +64,54 @@
         });
     }
 
-    window.GenbaAddress = { search: search, parse: parse, SOURCE: SOURCE, ENDPOINT: ENDPOINT };
+    // ---------- 最近さがした住所（このスマホの中だけに残す。書き出しファイルにも入れない） ----------
+    var KEY_HISTORY = 'genba_place_history';
+    var KEY_HISTORY_OFF = 'genba_place_history_off';
+    var HISTORY_MAX = 3;
+
+    var history = {
+        isOn: function () {
+            try { return localStorage.getItem(KEY_HISTORY_OFF) !== '1'; } catch (e) { return false; }
+        },
+        setOn: function (on) {
+            try {
+                if (on) localStorage.removeItem(KEY_HISTORY_OFF); else localStorage.setItem(KEY_HISTORY_OFF, '1');
+                return true;
+            } catch (e) { return false; }
+        },
+        list: function () {
+            var raw;
+            try { raw = JSON.parse(localStorage.getItem(KEY_HISTORY) || '[]'); } catch (e) { raw = []; }
+            // こわれた中身は使わない（parse と同じ調べ方をする）
+            if (!Array.isArray(raw)) return [];
+            return parse(raw.map(function (h) {
+                return h && { geometry: { coordinates: [h.lng, h.lat] }, properties: { title: h.title } };
+            })).slice(0, HISTORY_MAX);
+        },
+        add: function (item) {
+            if (!history.isOn() || !item) return false;
+            var list = history.list().filter(function (h) {
+                return !(h.title === item.title && h.lat === item.lat && h.lng === item.lng);
+            });
+            list.unshift({ title: item.title, lat: item.lat, lng: item.lng });
+            return save(list.slice(0, HISTORY_MAX));
+        },
+        remove: function (index) {
+            var list = history.list();
+            list.splice(index, 1);
+            return save(list);
+        },
+        clear: function () {
+            try { localStorage.removeItem(KEY_HISTORY); return true; } catch (e) { return false; }
+        }
+    };
+    function save(list) {
+        try {
+            if (list.length) localStorage.setItem(KEY_HISTORY, JSON.stringify(list));
+            else localStorage.removeItem(KEY_HISTORY);
+            return true;
+        } catch (e) { return false; }
+    }
+
+    window.GenbaAddress = { search: search, parse: parse, history: history, SOURCE: SOURCE, ENDPOINT: ENDPOINT };
 })();

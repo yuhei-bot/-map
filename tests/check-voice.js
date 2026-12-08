@@ -149,6 +149,7 @@ const rect = (page, sel) => page.evaluate(s => { const r = document.querySelecto
     await measure(page, '2 候補');
     await page.screenshot({ path: OUT + '/v2-choices.png' });
     await page.click('#voice-choices li >> nth=1 >> button:has-text("行く")');
+    await page.click('#dialog-buttons button:text-matches("^🚗 車")');
     const opened = await page.evaluate(() => window.__opened);
     check('[2] 「行く」で Googleマップの道案内を開く（えらんだ場所）', opened.length === 1 && opened[0].includes('google.com/maps/dir') && opened[0].includes('35.681200'), opened.join(' '));
     check('[2] 開いたあと、声の画面はとじる', await page.isHidden('#voice'));
@@ -177,6 +178,7 @@ const rect = (page, sel) => page.evaluate(s => { const r = document.querySelecto
     await say(page, '裏口に行きたい');
     check('[2-iPhone] 候補が1つでも、「行く」をおすまで開かない', (await page.$$('#voice-choices li')).length === 1 && (await page.evaluate(() => window.__opened.length)) === 0);
     await page.click('#voice-choices button:has-text("行く")');
+    await page.click('#dialog-buttons button:has-text("歩き")');
     check('[2-iPhone] Googleマップか Appleマップかをえらべる', await page.isVisible('#dialog-buttons button:has-text("Appleマップ")'));
     await page.click('#dialog-buttons button:has-text("Appleマップ")');
     const op = await page.evaluate(() => window.__opened);
@@ -235,6 +237,7 @@ const rect = (page, sel) => page.evaluate(s => { const r = document.querySelecto
     check('[3] 住所・駅名で見つかると、候補と「行く」が出る', (await text(page, '#voice-choices')).includes('東京駅（見本）'));
     check('[3] 「行く」をおすまで、地図アプリは開かない', (await page.evaluate(() => window.__opened.length)) === 0);
     await page.click('#voice-choices button:has-text("行く")');
+    await page.click('#dialog-buttons button:text-matches("^🚗 車")');
     const op = await page.evaluate(() => window.__opened);
     check('[3] 「行く」で、さがした場所へ道案内を開く', op.length === 1 && op[0].includes('35.681200'), op.join(' '));
     await page.evaluate(() => { window.__opened.length = 0; });

@@ -144,6 +144,7 @@ async function searchFor(page, q) {
     await page.click('#place-items li button');
     check('[2] いまの場所からの距離が出る', (await text(page, '#found-distance')).includes('いまの場所から'));
     await page.click('#found-go');
+    await page.click('#dialog-buttons button:has-text("電車・バス")');
     const op = await page.evaluate(() => window.__opened);
     check('[2] 「この場所へ行く」で道案内を開く', op.length === 1 && op[0].includes('google.com/maps/dir') && op[0].includes('35.682000'), op.join(' '));
     await page.click('#found-close');

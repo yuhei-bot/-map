@@ -10,6 +10,7 @@
     var Backup = window.GenbaBackup;
 
     var Presets = window.GenbaPresets;
+    var Fresh = window.GenbaFresh;
 
     // しるしの名前（記号だけにしないため）。中身は js/presets.js にある
     var ICON_NAMES = {};
@@ -156,12 +157,38 @@
         return el;
     }
 
+    // 「終わったかも？」「もうない」は、しるしを薄くして、文字でも出す（色だけにしない）
+    var STATUS_LABEL = { stale: '終わったかも？', ended: 'もうない' };
+
     function makeIcon(d) {
-        return L.divIcon({ html: pinElement(d), className: 'pin-wrap', iconSize: [48, 48], iconAnchor: [24, 24] });
+        var st = Fresh.status(d);
+        if (st === 'ok') {
+            return L.divIcon({ html: pinElement(d), className: 'pin-wrap', iconSize: [48, 48], iconAnchor: [24, 24] });
+        }
+        var box = document.createElement('div');
+        box.className = 'pin-stack';
+        var pin = pinElement(d);
+        pin.className += ' is-faded';
+        var label = document.createElement('span');
+        label.className = 'pin-status';
+        label.textContent = STATUS_LABEL[st];
+        box.appendChild(pin);
+        box.appendChild(label);
+        return L.divIcon({ html: box, className: 'pin-wrap', iconSize: [110, 80], iconAnchor: [55, 24] });
     }
 
     function labelForPin(d) {
-        return iconName(d.icon) + '：' + memoOf(d) + (d.isFav ? '（お気に入り）' : '');
+        var st = Fresh.status(d);
+        return iconName(d.icon) + '：' + memoOf(d) + (d.isFav ? '（お気に入り）' : '') + (st !== 'ok' ? '（' + STATUS_LABEL[st] + '）' : '');
+    }
+
+    // 「記録：3日前」「確かめた：今日」
+    function freshText(d) {
+        var parts = [];
+        var c = Fresh.createdAt(d);
+        if (c !== null) parts.push('記録：' + Fresh.ago(c));
+        if (typeof d.checkedAt === 'number' && d.checkedAt > (c || 0)) parts.push('確かめた：' + Fresh.ago(d.checkedAt));
+        return parts.join('　');
     }
 
     function drawMarkers() {
@@ -226,8 +253,9 @@
         $('card-memo').textContent = memoOf(d);
         var sub = [iconName(d.icon)];
         if (d.isFav) sub.push('★ お気に入り');
-        if (dateOf(d)) sub.push(dateOf(d));
+        if (freshText(d)) sub.push(freshText(d));
         $('card-sub').textContent = sub.join('　');
+        renderCardFresh(d);
         var photo = $('card-photo');
         if (d.media && d.type === 'image') {
             photo.src = d.media;
@@ -248,6 +276,68 @@
         $('point-card').hidden = true;
         $('main-panel').hidden = false;
     }
+
+    // 工事などの「いつまで」と「終わったかも？」をカードに出す
+    function renderCardFresh(d) {
+        var st = Fresh.status(d);
+        var line = $('card-fresh');
+        var text = '';
+        line.className = 'card-fresh';
+        if (st === 'ended') {
+            text = '✖ もうない（' + Fresh.dayText(d.endedAt) + 'に確かめました）';
+            line.className += ' is-warn';
+        } else if (st === 'stale') {
+            text = '⏰ ' + Fresh.dayText(d.until) + 'までの予定。終わったかも？';
+            line.className += ' is-warn';
+        } else if (typeof d.until === 'number') {
+            text = '⏰ ' + Fresh.dayText(d.until) + 'まで';
+        }
+        line.textContent = text;
+        line.hidden = !text;
+        // 「まだある」「もうない」は、変わりやすい記録（工事・あぶない）と、終わったかも？の記録だけに出す
+        $('card-check').hidden = !(Fresh.canExpire(d.icon) || st !== 'ok');
+    }
+
+    function saveFresh(d, change, toast) {
+        var before = JSON.stringify(d);
+        change(d);
+        if (!Store.saveRecords(records)) {
+            var old = JSON.parse(before);
+            Object.keys(d).forEach(function (k) { delete d[k]; });
+            Object.keys(old).forEach(function (k) { d[k] = old[k]; });
+            showMessage('保存できませんでした', 'スマホの中の保存場所がいっぱいかもしれません。もう一度ためしてください。');
+            return;
+        }
+        refreshPin(d.id);
+        showCard(d.id);
+        showToast(toast);
+    }
+
+    $('card-still').addEventListener('click', function () {
+        var d = findRecord(selectedId);
+        if (!d) return;
+        saveFresh(d, function (x) {
+            var now = Date.now();
+            x.checkedAt = now;
+            delete x.endedAt;
+            // 期限があるものは、今日からもう一度数えなおす
+            if (x.untilKind && Fresh.KINDS[x.untilKind]) x.until = Fresh.untilFrom(x.untilKind, now);
+        }, '「まだある」にしました（確かめた日：今日）');
+    });
+
+    $('card-gone').addEventListener('click', function () {
+        var d = findRecord(selectedId);
+        if (!d) return;
+        showDialog('もうないのですね', 'この記録をどうしますか？\n「残しておく」にすると、地図に「もうない」と出ます。', [
+            { label: 'やめる', kind: 'secondary' },
+            {
+                label: '残しておく', kind: 'primary', onClick: function () {
+                    saveFresh(d, function (x) { x.endedAt = Date.now(); }, '「もうない」として残しました');
+                }
+            },
+            { label: '記録を消す', kind: 'danger', onClick: function () { confirmDelete(d.id); } }
+        ]);
+    });
 
     $('card-close').addEventListener('click', hideCard);
     $('card-share').addEventListener('click', function () {
@@ -292,6 +382,7 @@
             b.addEventListener('click', function () {
                 editor.icon = icon;
                 renderIconSelector();
+                renderUntil();
             });
             box.appendChild(b);
         });
@@ -408,8 +499,41 @@
 
     // ---------- 記録する・直す画面 ----------
     function editorState() {
-        return JSON.stringify([editor.icon, $('memo-input').value, editor.media, $('fav-check').checked]);
+        return JSON.stringify([editor.icon, $('memo-input').value, editor.media, $('fav-check').checked, editor.untilKind]);
     }
+
+    // ---------- いつまで？（工事・あぶない だけ） ----------
+    function renderUntil() {
+        var show = Fresh.canExpire(editor.icon);
+        $('until-field').hidden = !show;
+        var kind = editor.untilKind || '';
+        Array.prototype.forEach.call(document.querySelectorAll('.until-choice'), function (b) {
+            var on = b.getAttribute('data-kind') === kind;
+            b.className = 'button until-choice ' + (on ? 'button-primary' : 'button-secondary');
+            b.setAttribute('aria-checked', on ? 'true' : 'false');
+            b.textContent = (on ? '✓ ' : '') + ({ week: '1週間', month: '1か月' }[b.getAttribute('data-kind')] || 'わからない');
+        });
+        var now = $('until-now');
+        var d = editor.id !== null ? findRecord(editor.id) : null;
+        if (show && d && typeof d.until === 'number' && !editor.untilTouched && editor.untilKind) {
+            now.textContent = 'いまは ' + Fresh.dayText(d.until) + 'まで' + (d.until < Date.now() ? '（すぎています）' : '') +
+                '。えらびなおすと、今日から数えます。';
+            now.hidden = false;
+        } else if (show && editor.untilKind) {
+            now.textContent = '保存した日から数えて、' + Fresh.dayText(Fresh.untilFrom(editor.untilKind, Date.now())) + 'までです。';
+            now.hidden = false;
+        } else {
+            now.hidden = true;
+        }
+    }
+
+    Array.prototype.forEach.call(document.querySelectorAll('.until-choice'), function (b) {
+        b.addEventListener('click', function () {
+            editor.untilKind = b.getAttribute('data-kind') || null;
+            editor.untilTouched = true;
+            renderUntil();
+        });
+    });
 
     function openSheet(sheet) {
         lastFocus = document.activeElement;
@@ -435,6 +559,10 @@
         if (icons.indexOf(editor.icon) === -1) icons.push(editor.icon); // 一覧にないしるしでも、えらんだ形で見せる
         editor.media = d ? d.media || null : null;
         editor.mediaType = d ? d.type || null : null;
+        // 今までの記録には期限がないので「わからない」として扱う
+        editor.untilKind = d && Fresh.KINDS[d.untilKind] ? d.untilKind : null;
+        editor.untilTouched = false;
+        renderUntil();
         var date = d ? dateOf(d) : '';
         $('editor-date').textContent = date ? '記録した日：' + date : '';
         $('editor-date').hidden = !date;
@@ -490,6 +618,15 @@
             type: editor.media ? (editor.mediaType || 'image') : null,
             isFav: $('fav-check').checked
         };
+        // 「いつまで」「確かめた日」「もうない」を引きつぐ（工事・あぶない 以外にかえたら、いつまでは消す）
+        var old = isNew ? null : findRecord(editor.id);
+        if (old && typeof old.checkedAt === 'number') point.checkedAt = old.checkedAt;
+        if (Fresh.canExpire(point.icon) && editor.untilKind) {
+            point.untilKind = editor.untilKind;
+            point.until = (!editor.untilTouched && old && old.untilKind === editor.untilKind && typeof old.until === 'number')
+                ? old.until : Fresh.untilFrom(editor.untilKind, Date.now());
+        }
+        if (old && typeof old.endedAt === 'number' && !editor.untilTouched) point.endedAt = old.endedAt;
         var before = records.slice();
         if (isNew) {
             records.push(point);
@@ -510,8 +647,11 @@
     }
 
     function deleteRecord() {
-        var id = editor.id;
-        if (id === null) return;
+        if (editor.id === null) return;
+        confirmDelete(editor.id);
+    }
+
+    function confirmDelete(id) {
         showDialog('この記録を消しますか？', '消した記録は、もとにもどせません。', [
             { label: 'やめる', kind: 'secondary' },
             {
@@ -525,7 +665,7 @@
                     }
                     if (selectedId === id) selectedId = null;
                     drawMarkers();
-                    closeEditor();
+                    if (!$('editor').hidden) closeEditor();
                     hideCard();
                     showToast('消しました');
                 }
@@ -858,19 +998,61 @@
         }
     }
 
-    function openRoute(d) {
+    // 行き方：Googleマップの travelmode と、Appleマップの行き方
+    // （Appleマップの自転車は新しい形のリンクでしか指定できないので、そこだけ形がちがう）
+    var TRAVEL_KEY = 'genba_travel_mode';
+    var TRAVEL_MODES = [
+        { key: 'walking', label: '🚶 歩き', apple: 'w' },
+        { key: 'bicycling', label: '🚲 自転車', apple: 'cycling' },
+        { key: 'driving', label: '🚗 車', apple: 'd' },
+        { key: 'transit', label: '🚃 電車・バス', apple: 'r' }
+    ];
+
+    function lastTravelMode() {
+        var k = null;
+        try { k = localStorage.getItem(TRAVEL_KEY); } catch (e) { /* 覚えられないときは、目立たせないだけ */ }
+        return TRAVEL_MODES.some(function (m) { return m.key === k; }) ? k : null;
+    }
+
+    function routeUrls(d, mode) {
         var dest = d.lat.toFixed(6) + ',' + d.lng.toFixed(6);
-        var google = 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(dest);
-        var apple = 'https://maps.apple.com/?daddr=' + encodeURIComponent(dest);
+        var google = 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(dest) + '&travelmode=' + mode.key;
+        var apple = mode.apple === 'cycling'
+            ? 'https://maps.apple.com/directions?destination=' + encodeURIComponent(dest) + '&mode=cycling'
+            : 'https://maps.apple.com/?daddr=' + encodeURIComponent(dest) + '&dirflg=' + mode.apple;
+        return { google: google, apple: apple };
+    }
+
+    function openRouteWith(d, mode) {
+        try { localStorage.setItem(TRAVEL_KEY, mode.key); } catch (e) { /* 覚えられなくても道案内はできる */ }
+        var u = routeUrls(d, mode);
         if (!isIPhone()) {
-            openOutside(google);
+            openOutside(u.google);
             return;
         }
-        showDialog('どの地図で道案内をしますか？', '道案内は、べつの地図アプリで開きます。', [
-            { label: 'Googleマップ', kind: 'primary', onClick: function () { openOutside(google); } },
-            { label: 'Appleマップ', kind: 'primary', onClick: function () { openOutside(apple); } },
+        showDialog('どの地図で道案内をしますか？', mode.label.replace(/^\S+\s/, '') + 'の道案内を、べつの地図アプリで開きます。', [
+            { label: 'Googleマップ', kind: 'primary', onClick: function () { openOutside(u.google); } },
+            { label: 'Appleマップ', kind: 'primary', onClick: function () { openOutside(u.apple); } },
             { label: 'やめる', kind: 'secondary' }
         ]);
+    }
+
+    // 「この場所へ行く」：まず行き方をえらぶ。前にえらんだ行き方を目立たせる
+    function openRoute(d) {
+        var last = lastTravelMode();
+        var buttons = TRAVEL_MODES.map(function (m) {
+            return {
+                label: m.label + (m.key === last ? '（前と同じ）' : ''),
+                kind: m.key === last ? 'primary' : 'secondary',
+                onClick: function () { openRouteWith(d, m); }
+            };
+        });
+        buttons.push({ label: 'やめる', kind: 'secondary' });
+        showDialog('どうやって行きますか？',
+            'えらんだ行き方で、地図アプリの道案内を開きます。\n電車・バスの乗りかえや時刻は、地図アプリで見られます。', buttons);
+        // 前にえらんだ行き方に合わせておく
+        var i = TRAVEL_MODES.map(function (m) { return m.key; }).indexOf(last);
+        if (i !== -1) $('dialog-buttons').children[i].focus();
     }
 
     // ---------- 記録の一覧・さがす ----------
@@ -948,7 +1130,10 @@
             var parts = [];
             if (d.isFav) parts.push('★ お気に入り');
             parts.push(iconName(d.icon));
-            if (!useDistance && dateOf(d)) parts.push(dateOf(d));
+            var st = Fresh.status(d);
+            if (st !== 'ok') parts.unshift(st === 'stale' ? '⏰ 終わったかも？' : '✖ もうない');
+            var c = Fresh.createdAt(d);
+            if (c !== null) parts.push(Fresh.ago(c) + 'に記録');
             sub.textContent = parts.join('　');
             tx.appendChild(memo);
             if (useDistance) {
@@ -1007,9 +1192,130 @@
         $('place-input').value = text || '';
         $('place-status').textContent = '';
         $('place-items').textContent = '';
+        renderHistory();
         openSheet($('place-sheet'));
         $('place-input').focus();
     }
+
+    // ---------- 最近さがした住所（さがす欄が空のときだけ出す） ----------
+    var History = Address.history;
+
+    function renderHistory() {
+        var box = $('place-history');
+        var ul = $('place-history-items');
+        var list = History.list();
+        $('history-on').checked = History.isOn();
+        ul.textContent = '';
+        box.hidden = $('place-input').value.trim() !== '' || list.length === 0;
+        list.forEach(function (it, i) {
+            var li = document.createElement('li');
+            li.className = 'history-item';
+            var show = document.createElement('button');
+            show.type = 'button';
+            show.className = 'list-item';
+            var ic = document.createElement('span');
+            ic.className = 'list-item-icon';
+            ic.setAttribute('aria-hidden', 'true');
+            ic.textContent = '🕘';
+            var tx = document.createElement('span');
+            tx.className = 'list-item-text';
+            var t = document.createElement('span');
+            t.className = 'list-item-memo';
+            t.textContent = it.title;
+            tx.appendChild(t);
+            var go = document.createElement('span');
+            go.className = 'list-item-go';
+            go.textContent = '地図で見る';
+            show.appendChild(ic);
+            show.appendChild(tx);
+            show.appendChild(go);
+            show.addEventListener('click', function () { showFound(it); });
+            var row = document.createElement('div');
+            row.className = 'button-row';
+            var fav = document.createElement('button');
+            fav.type = 'button';
+            fav.className = 'button button-secondary';
+            fav.textContent = '★ 記録する';
+            fav.setAttribute('aria-label', it.title + ' を★お気に入りで記録する');
+            fav.addEventListener('click', function () { recordFound(it, true); });
+            var del = document.createElement('button');
+            del.type = 'button';
+            del.className = 'button button-secondary';
+            del.textContent = '消す';
+            del.setAttribute('aria-label', it.title + ' を履歴から消す');
+            del.addEventListener('click', function () {
+                if (!History.remove(i)) { showMessage('消せませんでした', 'もう一度ためしてください。'); return; }
+                renderHistory();
+                showToast('履歴から消しました');
+                $('place-input').focus();
+            });
+            row.appendChild(fav);
+            row.appendChild(del);
+            li.appendChild(show);
+            li.appendChild(row);
+            ul.appendChild(li);
+        });
+    }
+
+    // さがした場所を記録する（★なら、お気に入りに印をつけた状態で開く。保存は自分でおす）
+    function recordFound(it, fav) {
+        $('place-sheet').hidden = true;
+        $('list-sheet').hidden = true;
+        if (!$('found-panel').hidden) hideFound();
+        hideCard();
+        map.setView([it.lat, it.lng], Math.max(map.getZoom(), 17), { animate: false });
+        openEditorNew({ lat: it.lat, lng: it.lng }, 'さがした場所を記録する');
+        if (fav) {
+            $('fav-check').checked = true;
+            editor.snapshot = editorState();
+        }
+    }
+
+    $('place-input').addEventListener('input', function () {
+        // 空にしたら、前の結果をかたづけて履歴を出す（問い合わせはしない）
+        if ($('place-input').value.trim() === '') {
+            $('place-items').textContent = '';
+            $('place-status').textContent = '';
+        }
+        renderHistory();
+    });
+
+    $('history-clear').addEventListener('click', function () {
+        showDialog('履歴を全部消しますか？', '最近さがした住所が、全部消えます。\n記録（地図のしるし）は消えません。', [
+            { label: 'やめる', kind: 'secondary' },
+            {
+                label: '全部消す', kind: 'danger', onClick: function () {
+                    if (!History.clear()) { showMessage('消せませんでした', 'もう一度ためしてください。'); return; }
+                    renderHistory();
+                    showToast('履歴を全部消しました');
+                }
+            }
+        ]);
+    });
+
+    $('history-on').addEventListener('change', function () {
+        var on = $('history-on').checked;
+        if (on) {
+            History.setOn(true);
+            showToast('さがした住所を、履歴に残します');
+            return;
+        }
+        History.setOn(false);
+        if (History.list().length === 0) {
+            showToast('これからは履歴に残しません');
+            return;
+        }
+        showDialog('今までの履歴も消しますか？', 'これからは、さがした住所を履歴に残しません。\n今までの履歴をどうするか、えらんでください。', [
+            { label: '残しておく', kind: 'secondary', onClick: function () { showToast('これからは履歴に残しません'); } },
+            {
+                label: '消す', kind: 'danger', onClick: function () {
+                    History.clear();
+                    renderHistory();
+                    showToast('今までの履歴を消しました');
+                }
+            }
+        ]);
+    });
 
     function setPlaceBusy(on) {
         var b = $('place-go');
@@ -1079,6 +1385,7 @@
 
     // さがした場所を地図に出して、下に「ここを記録する」を出す
     function showFound(it) {
+        History.add(it); // 「残さない」のときは何もしない
         $('place-sheet').hidden = true;
         $('list-sheet').hidden = true;
         hideCard();
@@ -1129,8 +1436,7 @@
     $('found-record').addEventListener('click', function () {
         var it = found.item;
         if (!it) return;
-        hideFound();
-        openEditorNew({ lat: it.lat, lng: it.lng }, 'さがした場所を記録する');
+        recordFound(it, false);
     });
 
     // ---------- 場所を仲間に送る ----------
@@ -1658,6 +1964,7 @@
             ul.textContent = '';
             items.forEach(function (x) {
                 ul.appendChild(placeChoice(x.it.title, x.m !== null ? distanceText(x.m) : '', function () {
+                    History.add(x.it);
                     closeVoice();
                     openRoute(x.it);
                 }, x.it.title + ' へ行く'));
@@ -1774,6 +2081,16 @@
             h = banner.offsetHeight - (safeTop > 0 ? safeTop : 0);
         }
         document.documentElement.style.setProperty('--banner-h', h + 'px');
+        fitPanels();
+    }
+
+    // 下のカードが高くなっても、右の「＋」「−」「いまの場所へ」にかぶらないようにする
+    // （小さいスマホでは、カードの中を指で動かして見る）
+    function fitPanels() {
+        var col = document.querySelector('.zoom-buttons');
+        if (!col) return;
+        var max = Math.max(260, Math.floor(window.innerHeight - col.getBoundingClientRect().bottom - 12));
+        document.documentElement.style.setProperty('--panel-max', max + 'px');
     }
     window.addEventListener('resize', updateOnline);
     window.addEventListener('online', updateOnline);

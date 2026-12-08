@@ -44,7 +44,7 @@
             media = r.media;
             type = r.type === 'video' ? 'video' : 'image';
         }
-        return {
+        var out = {
             id: id,
             lat: r.lat,
             lng: r.lng,
@@ -54,6 +54,12 @@
             type: type,
             isFav: r.isFav === true
         };
+        // 工事などの「いつまで」「確かめた日」「もうない」（ないときは何も足さない）
+        if (window.GenbaFresh) {
+            var extra = window.GenbaFresh.cleanFields(r);
+            Object.keys(extra).forEach(function (k) { out[k] = extra[k]; });
+        }
+        return out;
     }
 
     // ファイルの文字を調べる。

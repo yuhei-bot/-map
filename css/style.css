@@ -682,3 +682,42 @@ h2, h3, p { margin: 0; }
 }
 .found-pin-mark { font-size: 40px; line-height: 1; }
 .found-pin { pointer-events: none; } /* さがした場所のしるしはおせない（下の記録のしるしをおせるように） */
+
+/* ---------- 記録の新しさ（いつまで？・終わったかも？） ---------- */
+.until-choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.until-choice { padding-left: 4px; padding-right: 4px; }
+.card-fresh { font-size: 16px; font-weight: 700; white-space: pre-line; color: var(--text); }
+.card-fresh.is-warn {
+    background: #fef3c7;          /* うすい黄色。文字は濃い茶色で 10倍以上 */
+    color: #78350f;
+    border: 2px solid #b45309;
+    border-radius: 12px;
+    padding: 10px 12px;
+}
+.pin-stack { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.pin.is-faded { opacity: 0.45; }  /* 薄くする。文字の「終わったかも？」も出すので、色だけにはしない */
+.pin-status {
+    background: #fef3c7;
+    color: #78350f;
+    border: 2px solid #b45309;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 700;
+    padding: 1px 6px;
+    white-space: nowrap;
+}
+
+/* ---------- 最近さがした住所 ---------- */
+.place-history, .place-settings {
+    padding: 8px calc(16px + var(--safe-right)) 16px calc(16px + var(--safe-left));
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.place-settings { border-top: 2px solid var(--border-soft, #d1d5db); margin-top: 8px; padding-top: 16px; padding-bottom: calc(24px + var(--safe-bottom)); }
+.history-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 16px; }
+.history-item { display: flex; flex-direction: column; gap: 8px; }
+.dialog { max-height: 100%; overflow-y: auto; }
+/* 下のカードが、右のボタンの列にかぶらない高さまで（こえたら中を動かして見る） */
+#point-card, #found-panel { max-height: var(--panel-max, none); overflow-y: auto; }
+.card-actions > .button { padding-left: 4px; padding-right: 4px; }

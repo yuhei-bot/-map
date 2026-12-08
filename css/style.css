@@ -130,8 +130,7 @@ h2, h3, p { margin: 0; }
 .zoom-buttons {
     position: fixed;
     right: calc(12px + var(--safe-right));
-    top: 40%;
-    transform: translateY(-50%);
+    top: calc(var(--banner-h, 0px) + var(--safe-top) + 72px);
     z-index: 800;
     display: flex;
     flex-direction: column;
@@ -239,7 +238,7 @@ h2, h3, p { margin: 0; }
 
 .card-photo {
     width: 100%;
-    max-height: 140px;
+    max-height: 100px;
     object-fit: cover;
     border-radius: 12px;
     border: 1px solid var(--border);
@@ -558,3 +557,72 @@ h2, h3, p { margin: 0; }
 .list-section:last-child { padding-bottom: calc(32px + var(--safe-bottom)); }
 .section-title { font-size: 20px; font-weight: 700; }
 .section-text { font-size: 16px; line-height: 1.7; }
+
+/* いまの場所へ（2行の文字が入るように、少し高くする） */
+.locate-button { height: auto; min-height: 84px; padding: 6px 0; }
+.locate-button .zoom-label { font-size: 15px; line-height: 1.25; }
+.locate-button:disabled { color: var(--text-sub); background: var(--bg-soft); }
+
+/* 縮尺（ものさし） */
+.leaflet-control-scale { margin-top: 8px !important; }
+.leaflet-control-scale-line {
+    font-size: 14px !important;
+    font-weight: 700;
+    line-height: 1.5 !important;
+    color: var(--text) !important;
+    background: var(--bg) !important;
+    border: 3px solid var(--text) !important;
+    border-top: none !important;
+    padding: 0 6px !important;
+    box-sizing: content-box;
+}
+/* 電波がないお知らせが出ているときは、地図の左上の文字をその下へ */
+.leaflet-top.leaflet-left { top: calc(var(--safe-top) + var(--banner-h, 0px)) !important; }
+
+/* 位置を直す */
+.move-cross {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    z-index: 850;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+.move-cross-mark {
+    font-size: 64px;
+    line-height: 1;
+    font-weight: 700;
+    color: var(--danger);
+    text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 6px #fff;
+    width: 64px;
+    height: 64px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.move-cross-label {
+    position: absolute;
+    bottom: 64px;
+    background: var(--danger);
+    color: #fff;
+    font-size: 15px;
+    font-weight: 700;
+    padding: 0 10px;
+    border-radius: 8px;
+    line-height: 26px;
+    white-space: nowrap;
+}
+.move-title { font-size: 20px; font-weight: 700; }
+.move-text { font-size: 16px; line-height: 1.6; }
+.place-note {
+    font-size: 16px;
+    font-weight: 700;
+    color: #14532d;            /* 白の上で 10 倍 */
+    background: #dcfce7;
+    border: 2px solid #14532d;
+    border-radius: 12px;
+    padding: 10px 12px;
+}

@@ -125,6 +125,9 @@
     // crossOrigin：電波がないときのために、一度見た地図の絵をスマホに残せるようにする（sw.js）
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, crossOrigin: 'anonymous' }).addTo(map);
 
+    // ものさし（縮尺）：左上に出す（下のボタンと重ならないように）
+    L.control.scale({ position: 'topleft', imperial: false, maxWidth: 120 }).addTo(map);
+
     (function setFirstView() {
         var list = usableRecords();
         if (list.length) {
@@ -170,7 +173,11 @@
                 var el = m.getElement();
                 if (el) el.setAttribute('aria-label', labelForPin(d));
             });
-            m.on('click', function () { showCard(d.id); });
+            m.on('click', function () {
+                // 位置を直しているときは、しるしをおしてもカードを出さず、そこをまん中にする
+                if (moving) { map.panTo(m.getLatLng()); return; }
+                showCard(d.id);
+            });
             m.addTo(map);
             markers[d.id] = m;
         });
@@ -186,6 +193,8 @@
     }
 
     map.on('click', function (e) {
+        // 位置を直しているときは、おした所を地図のまん中にする
+        if (moving) { map.panTo(e.latlng); return; }
         // ほかの画面を開いているときは、地図をおしても何もしない（書きかけが消えないように）
         if (!$('editor').hidden || !$('list-sheet').hidden || !$('dialog').hidden) return;
         if (!$('point-card').hidden) {
@@ -424,6 +433,7 @@
         $('editor-date').textContent = date ? '記録した日：' + date : '';
         $('editor-date').hidden = !date;
         $('delete-zone').hidden = !d;
+        $('editor-place-note').hidden = true;
         $('add-icon-form').hidden = true;
         $('add-icon-open').hidden = false;
         renderIconSelector();
@@ -729,6 +739,103 @@
             }, function () { /* 調べられないときは、ボタンがおされるまで待つ */ });
         }
     })();
+
+    // ---------- いまの場所へ（地図をもどす） ----------
+    var locateBtn = $('locate-me');
+
+    function showHereOnMap() {
+        map.setView([here.pos.lat, here.pos.lng], Math.max(map.getZoom(), 17), { animate: false });
+    }
+
+    function setLocating(on) {
+        locateBtn.disabled = on;
+        $('locate-label').innerHTML = on ? 'さがし<br>ています' : 'いまの<br>場所へ';
+    }
+
+    locateBtn.addEventListener('click', function () {
+        explainLocationThen(function () {
+            if (!navigator.geolocation) {
+                showMessage('いまの場所がわかりません', 'このスマホでは、いまの場所を調べられません。');
+                return;
+            }
+            if (here.status === 'on' && here.pos) {
+                showHereOnMap();
+                return;
+            }
+            setLocating(true);
+            navigator.geolocation.getCurrentPosition(function (pos) {
+                setLocating(false);
+                setHere(pos);
+                startWatching();
+                showHereOnMap();
+            }, function (err) {
+                setLocating(false);
+                if (err && err.code === 1) onWatchError(err);
+                locationError(err, true);
+            }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 30000 });
+        });
+    });
+
+    // ---------- 位置を直す（地図を動かして、まん中の＋に合わせる） ----------
+    var moving = null; // 直している間だけ、もとの画面のようすを覚えておく
+
+    function startMove() {
+        if (!editor.latlng) return;
+        moving = {
+            mainHidden: $('main-panel').hidden,
+            cardHidden: $('point-card').hidden
+        };
+        $('editor').hidden = true;
+        $('main-panel').hidden = true;
+        $('point-card').hidden = true;
+        map.setView([editor.latlng.lat, editor.latlng.lng], Math.max(map.getZoom(), 18), { animate: false });
+        $('move-cross').hidden = false;
+        $('move-panel').hidden = false;
+        $('move-ok').focus();
+    }
+
+    function endMove(apply) {
+        if (!moving) return;
+        var c = map.getCenter();
+        var note = $('editor-place-note');
+        if (apply) {
+            var latlng = { lat: Math.round(c.lat * 1e7) / 1e7, lng: Math.round(c.lng * 1e7) / 1e7 };
+            if (editor.id !== null) {
+                // もう保存してある記録は、その場で場所だけ直して保存する
+                var d = findRecord(editor.id);
+                var old = d ? { lat: d.lat, lng: d.lng } : null;
+                if (d) { d.lat = latlng.lat; d.lng = latlng.lng; }
+                if (d && !Store.saveRecords(records)) {
+                    d.lat = old.lat; d.lng = old.lng;
+                    showMessage('場所を直せませんでした', 'スマホの中の保存場所がいっぱいかもしれません。もう一度ためしてください。');
+                    apply = false;
+                } else {
+                    editor.latlng = latlng;
+                    drawMarkers();
+                    note.textContent = '場所を動かして、保存しました。';
+                }
+            } else {
+                editor.latlng = latlng;
+                note.textContent = '場所を合わせました。「保存する」をおすと記録されます。';
+            }
+            note.hidden = !apply;
+        }
+        $('move-cross').hidden = true;
+        $('move-panel').hidden = true;
+        $('main-panel').hidden = moving.mainHidden;
+        $('point-card').hidden = moving.cardHidden;
+        moving = null;
+        $('editor').hidden = false;
+        $('move-start').focus();
+        if (apply) {
+            updateCardDistance();
+            showToast(editor.id !== null ? '場所を動かしました' : '場所を合わせました');
+        }
+    }
+
+    $('move-start').addEventListener('click', startMove);
+    $('move-ok').addEventListener('click', function () { endMove(true); });
+    $('move-cancel').addEventListener('click', function () { endMove(false); });
 
     // ---------- 道案内（ほかの地図アプリにまかせる） ----------
     function isIPhone() {
@@ -1145,19 +1252,39 @@
     document.addEventListener('keydown', function (e) {
         if (e.key !== 'Escape') return;
         if (!$('dialog').hidden) return; // 確認の画面は、ボタンでえらんでもらう
+        if (moving) { endMove(false); return; }
         if (!$('editor').hidden) { cancelEditor(); return; }
         if (!$('list-sheet').hidden) { closeSheet($('list-sheet')); return; }
         if (!$('point-card').hidden) hideCard();
     });
 
     // ---------- 電波 ----------
-    function updateOnline() { $('offline-banner').hidden = navigator.onLine !== false; }
+    function updateOnline() {
+        var banner = $('offline-banner');
+        banner.hidden = navigator.onLine !== false;
+        // お知らせの高さの分だけ、地図の上の文字やボタンを下げる（重ならないように）
+        var h = 0;
+        if (!banner.hidden) {
+            var safeTop = parseFloat(getComputedStyle(banner).paddingTop) - 12; // スマホの上のはしの分は、べつに足すので引く
+            h = banner.offsetHeight - (safeTop > 0 ? safeTop : 0);
+        }
+        document.documentElement.style.setProperty('--banner-h', h + 'px');
+    }
+    window.addEventListener('resize', updateOnline);
     window.addEventListener('online', updateOnline);
     window.addEventListener('offline', updateOnline);
     updateOnline();
 
     // ---------- はじめ ----------
     drawMarkers();
+    // テストのときだけ（アドレスに ?test=1 があるとき）、地図のようすを外から読めるようにする
+    if (/[?&]test=1/.test(location.search)) {
+        window.__genba = {
+            center: function () { var c = map.getCenter(); return { lat: c.lat, lng: c.lng, zoom: map.getZoom() }; },
+            editor: function () { return { id: editor.id, lat: editor.latlng && editor.latlng.lat, lng: editor.latlng && editor.latlng.lng }; }
+        };
+    }
+
     if (!loaded.ok) {
         showMessage('記録の読みこみで問題がありました',
             '前の記録の一部が読みこめませんでした。\nもとのデータは消さずに、べつに残してあります。\nこのまま使っても大丈夫です。');

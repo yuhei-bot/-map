@@ -15,7 +15,7 @@
    ========================================================= */
 'use strict';
 
-var VERSION = '2026-12-08-1';
+var VERSION = '2026-12-08-2';
 var SHELL_CACHE = 'genba-shell-' + VERSION;
 var TILE_CACHE = 'genba-tiles-v1';
 var TILE_LIMIT = 1500;          // 地図の絵を残す数の上限（だいたい 30MB くらいまで）

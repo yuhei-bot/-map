@@ -37,6 +37,24 @@
             <span class="zoom-symbol" aria-hidden="true">−</span>
             <span class="zoom-label">小さく</span>
         </button>
+        <button type="button" id="locate-me" class="zoom-button locate-button">
+            <span class="zoom-symbol" aria-hidden="true">◎</span>
+            <span class="zoom-label" id="locate-label">いまの<br>場所へ</span>
+        </button>
+    </div>
+
+    <!-- 位置を直すとき：地図のまん中の＋と、下の決めるボタン -->
+    <div id="move-cross" class="move-cross" aria-hidden="true" hidden>
+        <span class="move-cross-label">ここ</span>
+        <span class="move-cross-mark">＋</span>
+    </div>
+    <div id="move-panel" class="bottom-panel" role="region" aria-labelledby="move-title" hidden>
+        <h2 id="move-title" class="move-title">位置を直す</h2>
+        <p class="move-text">地図を指で動かして、まん中の「＋」を正しい場所に合わせてください。地図をおすと、そこがまん中に来ます。</p>
+        <div class="button-row">
+            <button type="button" id="move-cancel" class="button button-secondary">やめる</button>
+            <button type="button" id="move-ok" class="button button-primary">ここに動かす</button>
+        </div>
     </div>
 
     <!-- 画面の下：いちばん使うボタン -->
@@ -82,6 +100,15 @@
         <div class="sheet-body">
             <h2 id="editor-title" class="sheet-title">この場所を記録する</h2>
             <p id="editor-date" class="sub-text" hidden></p>
+
+            <section class="field">
+                <h3 class="field-label">場所</h3>
+                <p class="sub-text">GPS は少しずれることがあります。ずれていたら、ここで直せます。</p>
+                <p id="editor-place-note" class="place-note" role="status" hidden></p>
+                <button type="button" id="move-start" class="button button-secondary button-wide">
+                    <span aria-hidden="true">📍</span> 位置を直す
+                </button>
+            </section>
 
             <section class="field">
                 <h3 class="field-label">しるし（1つえらぶ）</h3>

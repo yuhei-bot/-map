@@ -52,9 +52,17 @@
             </div>
         </div>
         <img id="card-photo" class="card-photo" alt="この場所の写真" hidden>
+        <!-- いまの場所からの距離（位置情報がないときは、オンにするボタン） -->
+        <p id="card-distance" class="card-distance" role="status"></p>
+        <button type="button" id="card-location-on" class="button button-secondary button-location" hidden>
+            <span aria-hidden="true">📡</span> 位置情報をオンにすると距離が出ます
+        </button>
+        <button type="button" id="card-go" class="button button-primary button-go">
+            <span aria-hidden="true">🧭</span> この場所へ行く
+        </button>
         <div class="button-row">
             <button type="button" id="card-close" class="button button-secondary">とじる</button>
-            <button type="button" id="card-edit" class="button button-primary">見る・直す</button>
+            <button type="button" id="card-edit" class="button button-secondary">見る・直す</button>
         </div>
     </div>
 
@@ -79,7 +87,7 @@
 
             <section class="field">
                 <label for="memo-input" class="field-label">メモ</label>
-                <textarea id="memo-input" class="text-input memo-input" rows="3" placeholder="れい：3番の入口。トラックはここでとめる"></textarea>
+                <textarea id="memo-input" class="text-input memo-input" rows="3"></textarea>
             </section>
 
             <section class="field">
@@ -122,6 +130,7 @@
             <input id="search-input" type="text" enterkeyhint="search" class="text-input" placeholder="れい：工事、入口" autocomplete="off">
         </div>
         <p id="list-count" class="sub-text list-count" role="status"></p>
+        <p id="list-order" class="sub-text list-count"></p>
         <ul id="list-items" class="list-items"></ul>
     </div>
 
@@ -138,6 +147,7 @@
     <div id="toast" class="toast" role="status" hidden></div>
 
     <script src="vendor/leaflet/leaflet.js"></script>
+    <script src="js/presets.js"></script>
     <script src="js/storage.js"></script>
     <script src="js/app.js"></script>
 </body>

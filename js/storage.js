@@ -11,7 +11,8 @@
     var KEY_RECORDS = 'field_archive_v5';
     var KEY_ICONS = 'my_icons';
     var KEY_LOCATION_EXPLAINED = 'genba_location_explained';
-    var DEFAULT_ICONS = ['📍', '🚧', '🚛', '🅿️', '⚠️', '🏠', '🏢'];
+    // はじめのしるしは js/presets.js から取る
+    var DEFAULT_ICONS = window.GenbaPresets.icons.map(function (i) { return i.symbol; });
 
     // 読みこめなかったデータは、上書きして消してしまわないように、別の名前で残しておく
     function keepBrokenCopy(key, raw) {

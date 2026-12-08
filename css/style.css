@@ -201,7 +201,41 @@ h2, h3, p { margin: 0; }
     -webkit-box-orient: vertical;
     overflow: hidden;
 }
-.card-sub { font-size: 15px; color: var(--text-sub); }
+.card-sub { font-size: 15px; color: var(--text-sub); word-break: keep-all; overflow-wrap: anywhere; }
+/* いまの場所からの距離 */
+.card-distance { font-size: 18px; font-weight: 700; color: var(--text); }
+.card-distance:empty { display: none; }
+.button-location { width: 100%; font-size: 16px; white-space: normal; }
+.button-go { width: 100%; min-height: 64px; font-size: 20px; }
+
+/* いまの場所（青い点） */
+.me-wrap { pointer-events: none; }
+.me-dot {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--primary);
+    border: 4px solid #fff;
+    box-shadow: 0 0 0 2px var(--primary), 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+.me-label {
+    position: absolute;
+    top: 30px;
+    left: 12px;
+    transform: translateX(-50%);
+    white-space: nowrap;
+    background: var(--primary);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 22px;
+    padding: 0 8px;
+    border-radius: 8px;
+}
+
 .card-photo {
     width: 100%;
     max-height: 140px;
@@ -243,6 +277,8 @@ h2, h3, p { margin: 0; }
 
 .button-row { display: flex; gap: var(--gap); }
 .button-row > .button { flex: 1; }
+/* ボタンが3つ以上のときは、たてにならべる（文字が切れないように） */
+.button-col { flex-direction: column; }
 
 /* ---------- 下から出てくる全画面 ---------- */
 .sheet {
@@ -418,10 +454,13 @@ h2, h3, p { margin: 0; }
     font-size: 18px;
     font-weight: 700;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;   /* メモは大事なので2行まで見せる */
+    -webkit-box-orient: vertical;
 }
-.list-item-sub { font-size: 15px; color: var(--text-sub); }
+.list-item-distance { font-size: 16px; font-weight: 700; color: var(--text); }
+.list-item-sub { font-size: 15px; color: var(--text-sub); word-break: keep-all; overflow-wrap: anywhere; }
 .list-item-go { flex: none; font-size: 15px; font-weight: 700; color: var(--primary); }
 .list-empty {
     padding: 24px 8px;

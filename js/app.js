@@ -8,16 +8,11 @@
 
     var Store = window.GenbaStorage;
 
-    // しるしの名前（記号だけにしないため）
-    var ICON_NAMES = {
-        '📍': 'しるし',
-        '🚧': '工事',
-        '🚛': 'トラック',
-        '🅿️': '車をとめる',
-        '⚠️': 'あぶない',
-        '🏠': '家',
-        '🏢': 'ビル'
-    };
+    var Presets = window.GenbaPresets;
+
+    // しるしの名前（記号だけにしないため）。中身は js/presets.js にある
+    var ICON_NAMES = {};
+    Presets.icons.forEach(function (i) { ICON_NAMES[i.symbol] = i.name; });
     var DEFAULT_CENTER = [35.6812, 139.7671]; // 東京駅
     var PHOTO_MAX_SIZE = 1280;                // 写真は長い辺をこの大きさまで小さくして保存する
 
@@ -37,6 +32,13 @@
     };
     var lastFocus = null;
     var toastTimer = null;
+    var memoExampleIndex = 0;
+    var here = {               // いまの場所
+        pos: null,             // { lat, lng, acc, time }
+        status: 'off',         // off：まだ / waiting：さがし中 / on：わかる / denied：許可されていない / unavailable：わからない
+        watchId: null,
+        userAsked: false       // 人がボタンをおして、位置情報をたのんだか
+    };
 
     function $(id) { return document.getElementById(id); }
 
@@ -88,6 +90,7 @@
         $('dialog-message').textContent = message;
         var row = $('dialog-buttons');
         row.textContent = '';
+        row.classList.toggle('button-col', buttons.length > 2);
         buttons.forEach(function (b) {
             var btn = document.createElement('button');
             btn.type = 'button';
@@ -216,6 +219,7 @@
             photo.removeAttribute('src');
             photo.hidden = true;
         }
+        updateCardDistance();
         $('main-panel').hidden = true;
         $('point-card').hidden = false;
     }
@@ -229,6 +233,17 @@
     }
 
     $('card-close').addEventListener('click', hideCard);
+    $('card-go').addEventListener('click', function () {
+        var d = findRecord(selectedId);
+        if (d) openRoute(d);
+    });
+    $('card-location-on').addEventListener('click', function () {
+        explainLocationThen(function () {
+            here.userAsked = true;
+            if (here.status === 'denied' || here.status === 'unavailable') here.status = 'off';
+            startWatching();
+        });
+    });
     $('card-edit').addEventListener('click', function () {
         if (selectedId !== null) openEditorExisting(selectedId);
     });
@@ -392,6 +407,9 @@
         $('editor-title').textContent = title;
         $('memo-input').value = d ? (d.text == null ? '' : String(d.text)) : '';
         $('fav-check').checked = !!(d && d.isFav);
+        // メモの例を、開くたびに1つずつ順番に見せる
+        var examples = Presets.memoExamples;
+        $('memo-input').placeholder = examples.length ? examples[memoExampleIndex++ % examples.length] : '';
         editor.icon = d && d.icon ? String(d.icon) : icons[0];
         if (icons.indexOf(editor.icon) === -1) icons.push(editor.icon); // 一覧にないしるしでも、えらんだ形で見せる
         editor.media = d ? d.media || null : null;
@@ -507,9 +525,9 @@
         else recordButton.innerHTML = recordButtonHTML;
     }
 
-    function locationError(err) {
+    function locationError(err, forDistance) {
         setFinding(false);
-        var tail = '\n地図を指でおして、場所をえらんで記録することもできます。';
+        var tail = forDistance ? '' : '\n地図を指でおして、場所をえらんで記録することもできます。';
         if (!err || err.code === 1) {
             showMessage('いまの場所がわかりません',
                 '位置情報を使うことが許可されていません。\nスマホの「設定」で、位置情報を「許可」にしてから、もう一度おしてください。' + tail);
@@ -522,38 +540,219 @@
         }
     }
 
+    // ---------- いまの場所（青い点と距離） ----------
+    var meMarker = null;
+    var meCircle = null;
+    var WATCH_OPTIONS = { enableHighAccuracy: true, timeout: 20000, maximumAge: 10000 };
+
+    function drawMe() {
+        if (!here.pos) return;
+        var ll = [here.pos.lat, here.pos.lng];
+        if (!meMarker) {
+            var el = document.createElement('div');
+            var dot = document.createElement('div');
+            dot.className = 'me-dot';
+            var label = document.createElement('div');
+            label.className = 'me-label';
+            label.textContent = 'いまここ';
+            el.appendChild(dot);
+            el.appendChild(label);
+            meMarker = L.marker(ll, {
+                icon: L.divIcon({ html: el, className: 'me-wrap', iconSize: [24, 24], iconAnchor: [12, 12] }),
+                interactive: false,
+                keyboard: false,
+                zIndexOffset: -1000 // 記録のしるしの下にして、しるしをおしやすくする
+            }).addTo(map);
+            // 青い円：場所のずれの大きさ（このくらいずれているかもしれない、の目安）
+            meCircle = L.circle(ll, {
+                radius: here.pos.acc || 0,
+                interactive: false,
+                color: '#1d4ed8',
+                weight: 1,
+                fillColor: '#1d4ed8',
+                fillOpacity: 0.1
+            }).addTo(map);
+        } else {
+            meMarker.setLatLng(ll);
+            meCircle.setLatLng(ll);
+            meCircle.setRadius(here.pos.acc || 0);
+        }
+    }
+
+    function setHere(pos) {
+        here.pos = {
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+            acc: pos.coords.accuracy && pos.coords.accuracy < 2000 ? pos.coords.accuracy : 0,
+            time: Date.now()
+        };
+        here.status = 'on';
+        drawMe();
+        updateCardDistance();
+    }
+
+    function onWatchError(err) {
+        if (err && err.code === 1) {
+            here.status = 'denied';
+            if (here.watchId !== null) navigator.geolocation.clearWatch(here.watchId);
+            here.watchId = null;
+        } else if (!here.pos) {
+            here.status = 'unavailable';
+        }
+        updateCardDistance();
+        // 人がボタンをおしたときだけ、どうすればいいかを出す（勝手に何度も出さない）
+        if (here.userAsked && (here.status === 'denied' || here.status === 'unavailable')) {
+            here.userAsked = false;
+            locationError(err, true);
+        }
+    }
+
+    function startWatching() {
+        if (!navigator.geolocation) {
+            here.status = 'unavailable';
+            updateCardDistance();
+            if (here.userAsked) {
+                here.userAsked = false;
+                showMessage('いまの場所がわかりません', 'このスマホでは、いまの場所を調べられません。');
+            }
+            return;
+        }
+        if (here.watchId !== null) return;
+        if (!here.pos) here.status = 'waiting';
+        updateCardDistance();
+        here.watchId = navigator.geolocation.watchPosition(setHere, onWatchError, WATCH_OPTIONS);
+    }
+
+    // 2つの場所の、まっすぐの距離（メートル）
+    function distanceMeters(a, b) {
+        var R = 6371000;
+        var toRad = Math.PI / 180;
+        var dLat = (b.lat - a.lat) * toRad;
+        var dLng = (b.lng - a.lng) * toRad;
+        var x = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(a.lat * toRad) * Math.cos(b.lat * toRad) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+        return 2 * R * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
+    }
+
+    function distanceText(m) {
+        if (m < 1000) return 'まっすぐで約' + Math.max(10, Math.round(m / 10) * 10) + 'm';
+        if (m < 10000) return 'まっすぐで約' + (Math.round(m / 100) / 10) + 'km';
+        return 'まっすぐで約' + Math.round(m / 1000) + 'km';
+    }
+
+    function distanceTo(d) {
+        if (here.status !== 'on' || !here.pos) return null;
+        return distanceMeters(here.pos, d);
+    }
+
+    function updateCardDistance() {
+        var d = selectedId !== null ? findRecord(selectedId) : null;
+        var text = $('card-distance');
+        var btn = $('card-location-on');
+        if (!d) return;
+        var m = distanceTo(d);
+        if (m !== null) {
+            text.textContent = distanceText(m);
+            btn.hidden = true;
+        } else if (here.status === 'waiting') {
+            text.textContent = 'いまの場所をさがしています…';
+            btn.hidden = true;
+        } else {
+            text.textContent = '';
+            btn.hidden = false;
+        }
+    }
+
+    // はじめての時だけ、何のために位置情報を使うかを先に説明する
+    function explainLocationThen(next) {
+        if (Store.wasLocationExplained()) {
+            next();
+            return;
+        }
+        showDialog('位置情報を使います',
+            'いまいる場所を記録したり、地図に青い点で出したり、記録した場所までの距離を出したりするために、スマホの位置情報を使います。\nこのあと出るたずねる画面で「許可」をおしてください。\n場所は、このスマホの中だけに保存されます。', [
+                { label: 'やめる', kind: 'secondary' },
+                {
+                    label: 'つづける', kind: 'primary', onClick: function () {
+                        Store.setLocationExplained();
+                        next();
+                    }
+                }
+            ]);
+    }
+
+    function recordAt(latlng) {
+        hideCard();
+        map.setView([latlng.lat, latlng.lng], 18, { animate: false });
+        openEditorNew(latlng, 'いまの場所を記録する');
+    }
+
     function findCurrentPlace() {
         if (!navigator.geolocation) {
             showMessage('いまの場所がわかりません', 'このスマホでは、いまの場所を調べられません。\n地図を指でおして、場所をえらんで記録してください。');
             return;
         }
+        // 30秒以内にわかった場所があれば、それを使う（待たせない）
+        if (here.status === 'on' && here.pos && Date.now() - here.pos.time < 30000) {
+            recordAt(here.pos);
+            return;
+        }
         setFinding(true);
         navigator.geolocation.getCurrentPosition(function (pos) {
             setFinding(false);
-            var latlng = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-            hideCard();
-            map.setView([latlng.lat, latlng.lng], 18, { animate: false });
-            openEditorNew(latlng, 'いまの場所を記録する');
-        }, locationError, { enableHighAccuracy: true, timeout: 20000, maximumAge: 30000 });
+            setHere(pos);
+            startWatching();
+            recordAt(here.pos);
+        }, function (err) {
+            if (err && err.code === 1) onWatchError(err);
+            locationError(err);
+        }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 30000 });
     }
 
     recordButton.addEventListener('click', function () {
-        if (Store.wasLocationExplained()) {
-            findCurrentPlace();
+        explainLocationThen(findCurrentPlace);
+    });
+
+    // 前に許可してもらっているときは、開いたときから青い点を出す（たずねる画面は出さない）
+    (function startIfAllowed() {
+        if (!navigator.geolocation) return;
+        if (navigator.permissions && navigator.permissions.query) {
+            navigator.permissions.query({ name: 'geolocation' }).then(function (p) {
+                if (p.state === 'granted') startWatching();
+                p.onchange = function () { if (p.state === 'granted') startWatching(); };
+            }, function () { /* 調べられないときは、ボタンがおされるまで待つ */ });
+        }
+    })();
+
+    // ---------- 道案内（ほかの地図アプリにまかせる） ----------
+    function isIPhone() {
+        var ua = navigator.userAgent || '';
+        return /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    }
+
+    function openOutside(url) {
+        var w = window.open(url, '_blank');
+        if (w) {
+            try { w.opener = null; } catch (e) { /* 何もしない */ }
+        } else {
+            location.href = url; // 新しい画面が開けないときは、この画面で開く
+        }
+    }
+
+    function openRoute(d) {
+        var dest = d.lat.toFixed(6) + ',' + d.lng.toFixed(6);
+        var google = 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(dest);
+        var apple = 'https://maps.apple.com/?daddr=' + encodeURIComponent(dest);
+        if (!isIPhone()) {
+            openOutside(google);
             return;
         }
-        // はじめての時だけ、何のために位置情報を使うかを先に説明する
-        showDialog('位置情報を使います',
-            'いまいる場所を地図に記録するために、スマホの位置情報を使います。\nこのあと出るたずねる画面で「許可」をおしてください。\n場所は、このスマホの中だけに保存されます。', [
-                { label: 'やめる', kind: 'secondary' },
-                {
-                    label: 'つづける', kind: 'primary', onClick: function () {
-                        Store.setLocationExplained();
-                        findCurrentPlace();
-                    }
-                }
-            ]);
-    });
+        showDialog('どの地図で道案内をしますか？', '道案内は、べつの地図アプリで開きます。', [
+            { label: 'Googleマップ', kind: 'primary', onClick: function () { openOutside(google); } },
+            { label: 'Appleマップ', kind: 'primary', onClick: function () { openOutside(apple); } },
+            { label: 'やめる', kind: 'secondary' }
+        ]);
+    }
 
     // ---------- 記録の一覧・さがす ----------
     function matches(d, q) {
@@ -565,7 +764,19 @@
     function renderList() {
         var q = $('search-input').value.trim().toLowerCase();
         var all = usableRecords();
-        var items = all.filter(function (d) { return matches(d, q); }).reverse(); // 新しい順
+        // ★お気に入りを上に。そのあとは、いまの場所から近い順（わからないときは新しい順）
+        var useDistance = here.status === 'on' && !!here.pos;
+        var items = all.map(function (d, i) { return { d: d, i: i, m: useDistance ? distanceMeters(here.pos, d) : 0 }; })
+            .filter(function (x) { return matches(x.d, q); })
+            .sort(function (a, b) {
+                if (!!a.d.isFav !== !!b.d.isFav) return a.d.isFav ? -1 : 1;
+                if (useDistance && a.m !== b.m) return a.m - b.m;
+                return b.i - a.i;
+            });
+        $('list-order').textContent = useDistance
+            ? '★お気に入りが上。そのあとは、いまの場所から近い順です。'
+            : '★お気に入りが上。そのあとは、新しい順です。位置情報をオンにすると、近い順になります。';
+        $('list-order').hidden = all.length === 0;
         var ul = $('list-items');
         ul.textContent = '';
 
@@ -589,7 +800,8 @@
         }
         $('list-count').textContent = q ? items.length + '件 見つかりました' : '全部で ' + items.length + '件';
 
-        items.forEach(function (d) {
+        items.forEach(function (x) {
+            var d = x.d;
             var li = document.createElement('li');
             var b = document.createElement('button');
             b.type = 'button';
@@ -614,11 +826,18 @@
             memo.textContent = memoOf(d);
             var sub = document.createElement('span');
             sub.className = 'list-item-sub';
-            var parts = [iconName(d.icon)];
+            var parts = [];
             if (d.isFav) parts.push('★ お気に入り');
-            if (dateOf(d)) parts.push(dateOf(d));
+            parts.push(iconName(d.icon));
+            if (!useDistance && dateOf(d)) parts.push(dateOf(d));
             sub.textContent = parts.join('　');
             tx.appendChild(memo);
+            if (useDistance) {
+                var dist = document.createElement('span');
+                dist.className = 'list-item-distance';
+                dist.textContent = distanceText(x.m);
+                tx.appendChild(dist);
+            }
             tx.appendChild(sub);
 
             var go = document.createElement('span');

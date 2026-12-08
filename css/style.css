@@ -207,6 +207,7 @@ h2, h3, p { margin: 0; }
 .card-distance:empty { display: none; }
 .button-location { width: 100%; font-size: 16px; white-space: normal; }
 .button-go { width: 100%; min-height: 64px; font-size: 20px; }
+.button-wide { width: 100%; }
 
 /* いまの場所（青い点） */
 .me-wrap { pointer-events: none; }
@@ -527,3 +528,33 @@ h2, h3, p { margin: 0; }
     }
     .toast { left: 50%; right: auto; width: 420px; transform: translateX(-50%); }
 }
+
+/* ---------- 一覧の画面：全体を上下に動かせるようにする ---------- */
+.sheet-scroll { overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.sheet-scroll > * { flex-shrink: 0; }
+.sheet-scroll .list-items { flex: none; overflow: visible; padding-bottom: 8px; }
+
+/* やさしいお知らせ（書き出していないとき） */
+.notice {
+    margin: 4px calc(16px + var(--safe-right)) 8px calc(16px + var(--safe-left));
+    padding: 14px;
+    border: 2px solid #92400e;
+    background: #fffbeb;     /* この上の文字は 8 倍以上 */
+    border-radius: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.notice-text { font-size: 16px; color: #451a03; line-height: 1.7; }
+
+.list-section {
+    margin: 16px calc(16px + var(--safe-right)) 0 calc(16px + var(--safe-left));
+    padding: 20px 0 8px;
+    border-top: 2px dashed var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+.list-section:last-child { padding-bottom: calc(32px + var(--safe-bottom)); }
+.section-title { font-size: 20px; font-weight: 700; }
+.section-text { font-size: 16px; line-height: 1.7; }

@@ -6,6 +6,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#ffffff">
     <title>現場マップ</title>
+    <!-- ホーム画面に置くための設定 -->
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="icon" href="icons/icon-192.png" type="image/png">
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="現場マップ">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <!-- 地図の部品は、ネットにつながらなくても読めるように、アプリの中に入れてある -->
     <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
     <link rel="stylesheet" href="css/style.css">
@@ -16,7 +24,7 @@
 
     <!-- 電波がないときのお知らせ -->
     <div id="offline-banner" class="offline-banner" role="status" hidden>
-        電波がないため、地図が出ないことがあります。記録はこのままできます。
+        電波がないので、地図の絵が出ない場所があります。記録はできます。
     </div>
 
     <!-- 地図の拡大・縮小（2本指を使わなくてもできるように） -->
@@ -59,6 +67,9 @@
         </button>
         <button type="button" id="card-go" class="button button-primary button-go">
             <span aria-hidden="true">🧭</span> この場所へ行く
+        </button>
+        <button type="button" id="card-share" class="button button-secondary button-wide">
+            <span aria-hidden="true">📤</span> この場所を送る
         </button>
         <div class="button-row">
             <button type="button" id="card-close" class="button button-secondary">とじる</button>
@@ -120,10 +131,17 @@
     </div>
 
     <!-- 記録の一覧・さがす画面 -->
-    <div id="list-sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="list-title" hidden>
+    <div id="list-sheet" class="sheet sheet-scroll" role="dialog" aria-modal="true" aria-labelledby="list-title" hidden>
         <div class="sheet-header">
             <button type="button" id="list-close" class="button button-secondary button-header"><span aria-hidden="true">←</span> 地図にもどる</button>
             <h2 id="list-title" class="sheet-title">記録の一覧</h2>
+        </div>
+        <!-- しばらく書き出していないときの、やさしいお知らせ -->
+        <div id="backup-reminder" class="notice" hidden>
+            <p id="backup-reminder-text" class="notice-text"></p>
+            <button type="button" id="backup-reminder-export" class="button button-primary button-wide">
+                <span aria-hidden="true">💾</span> 記録を書き出す
+            </button>
         </div>
         <div class="list-search">
             <label for="search-input" class="field-label">ことばでさがす</label>
@@ -132,6 +150,29 @@
         <p id="list-count" class="sub-text list-count" role="status"></p>
         <p id="list-order" class="sub-text list-count"></p>
         <ul id="list-items" class="list-items"></ul>
+
+        <!-- 記録を守る（機種変更・故障のため） -->
+        <section class="list-section" aria-labelledby="backup-title">
+            <h3 id="backup-title" class="section-title">記録を守る</h3>
+            <p class="section-text">記録は、このスマホの中だけにあります。機種を変えるときや、スマホがこわれたときのために、ファイルに書き出しておけます。写真もいっしょに入ります。</p>
+            <p id="backup-last" class="sub-text"></p>
+            <button type="button" id="export-btn" class="button button-secondary button-wide">
+                <span aria-hidden="true">💾</span> 記録をファイルに書き出す
+            </button>
+            <button type="button" id="import-btn" class="button button-secondary button-wide">
+                <span aria-hidden="true">📂</span> ファイルから読み込む
+            </button>
+            <input id="import-input" type="file" accept=".json,application/json,text/plain" hidden>
+        </section>
+
+        <!-- ホーム画面に置く -->
+        <section id="install-section" class="list-section" aria-labelledby="install-title">
+            <h3 id="install-title" class="section-title">ホーム画面に置く</h3>
+            <p id="install-text" class="section-text"></p>
+            <button type="button" id="install-btn" class="button button-secondary button-wide" hidden>
+                <span aria-hidden="true">📲</span> ホーム画面に置く
+            </button>
+        </section>
     </div>
 
     <!-- 確認・お知らせの小さな画面 -->
@@ -149,6 +190,7 @@
     <script src="vendor/leaflet/leaflet.js"></script>
     <script src="js/presets.js"></script>
     <script src="js/storage.js"></script>
+    <script src="js/backup.js"></script>
     <script src="js/app.js"></script>
 </body>
 </html>

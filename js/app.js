@@ -7,6 +7,7 @@
     'use strict';
 
     var Store = window.GenbaStorage;
+    var Backup = window.GenbaBackup;
 
     var Presets = window.GenbaPresets;
 
@@ -121,7 +122,8 @@
     L.control.attribution({ position: 'topleft', prefix: false })
         .addAttribution('地図：© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>')
         .addTo(map);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+    // crossOrigin：電波がないときのために、一度見た地図の絵をスマホに残せるようにする（sw.js）
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, crossOrigin: 'anonymous' }).addTo(map);
 
     (function setFirstView() {
         var list = usableRecords();
@@ -233,6 +235,10 @@
     }
 
     $('card-close').addEventListener('click', hideCard);
+    $('card-share').addEventListener('click', function () {
+        var d = findRecord(selectedId);
+        if (d) sharePlace(d);
+    });
     $('card-go').addEventListener('click', function () {
         var d = findRecord(selectedId);
         if (d) openRoute(d);
@@ -866,10 +872,274 @@
 
     $('open-list').addEventListener('click', function () {
         renderList();
+        renderBackupInfo();
+        renderInstall();
         openSheet($('list-sheet'));
     });
     $('list-close').addEventListener('click', function () { closeSheet($('list-sheet')); });
     $('search-input').addEventListener('input', renderList);
+
+    // ---------- 場所を仲間に送る ----------
+    function shareText(d) {
+        var url = 'https://www.google.com/maps/search/?api=1&query=' + d.lat.toFixed(6) + '%2C' + d.lng.toFixed(6);
+        var name = ICON_NAMES[d.icon] || '';
+        var lines = ['【現場マップ】' + (d.icon || '📍') + (name ? ' ' + name : '')];
+        var memo = d.text == null ? '' : String(d.text).trim();
+        if (memo) lines.push('メモ：' + memo);
+        lines.push('地図：' + url);
+        return lines.join('\n'); // 写真は送らない
+    }
+
+    function copiedToast() {
+        showToast('コピーしました。LINEやメールにはりつけて送れます。');
+    }
+
+    function copyByOldWay(text) {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.top = '-1000px';
+        document.body.appendChild(ta);
+        ta.select();
+        var ok = false;
+        try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+        document.body.removeChild(ta);
+        return ok;
+    }
+
+    function copyText(text) {
+        function fallback() {
+            if (copyByOldWay(text)) { copiedToast(); return; }
+            showMessage('送る文をコピーできませんでした', '次の文を、LINEやメールに書き写して送ってください。\n\n' + text);
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(copiedToast, fallback);
+        } else {
+            fallback();
+        }
+    }
+
+    function sharePlace(d) {
+        var text = shareText(d);
+        if (navigator.share) {
+            navigator.share({ title: '現場マップの場所', text: text }).catch(function (err) {
+                if (err && err.name === 'AbortError') return; // 人がやめたときは何もしない
+                copyText(text);
+            });
+        } else {
+            copyText(text);
+        }
+    }
+
+    // ---------- 記録を守る（書き出す・読み込む） ----------
+    var DAY = 24 * 60 * 60 * 1000;
+    var REMIND_DAYS = 14;
+
+    function formatDay(t) {
+        var d = new Date(t);
+        return d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日';
+    }
+
+    function backupState() {
+        var list = usableRecords();
+        if (!list.length) return null;
+        var last = Store.getLastExport();
+        var ref = last;
+        if (!ref) {
+            var ids = list.map(function (r) { return Number(r.id); }).filter(function (x) { return x > 1e12 && x < 1e13; });
+            ref = ids.length ? Math.min.apply(null, ids) : null;
+        }
+        if (!ref) return { last: last, days: 0, show: false };
+        var days = Math.floor((Date.now() - ref) / DAY);
+        return { last: last, days: days, show: days >= REMIND_DAYS };
+    }
+
+    function renderBackupInfo() {
+        var st = backupState();
+        var last = Store.getLastExport();
+        $('backup-last').textContent = last ? '最後に書き出した日：' + formatDay(last) : 'まだ書き出したことはありません。';
+        if (st && st.show) {
+            $('backup-reminder-text').textContent = (st.last
+                ? '最後に記録を書き出してから、' + st.days + '日たちました。'
+                : '記録をまだ書き出したことがありません。') +
+                'スマホがこわれたときや、機種を変えるときにそなえて、書き出しておくと安心です。';
+            $('backup-reminder').hidden = false;
+        } else {
+            $('backup-reminder').hidden = true;
+        }
+    }
+
+    function exportDone(viaShare, name) {
+        Store.setLastExport(Date.now());
+        renderBackupInfo();
+        showMessage('書き出しました', (viaShare
+            ? 'えらんだ場所に、ファイル「' + name + '」が入りました。'
+            : 'ファイル「' + name + '」は、スマホの「ダウンロード」（iPhone は「ファイル」アプリ）に入っています。') +
+            '\n機種を変えたら、新しいスマホでこの画面の「ファイルから読み込む」をおして、このファイルをえらんでください。');
+    }
+
+    function exportRecords() {
+        if (!usableRecords().length) {
+            showMessage('書き出す記録がありません', '記録をしてから、もう一度おしてください。');
+            return;
+        }
+        var name = Backup.fileName();
+        var blob = new Blob([Backup.build(records, icons)], { type: 'application/json' });
+        // iPhone は「共有」の画面から「ファイルに保存」をえらぶ形がいちばん確か
+        if (isIPhone() && window.File && navigator.canShare) {
+            var file = new File([blob], name, { type: 'application/json' });
+            if (navigator.canShare({ files: [file] })) {
+                navigator.share({ files: [file], title: name }).then(function () {
+                    exportDone(true, name);
+                }, function (err) {
+                    if (err && err.name === 'AbortError') return;
+                    download(blob, name);
+                });
+                return;
+            }
+        }
+        download(blob, name);
+    }
+
+    function download(blob, name) {
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url;
+        a.download = name;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+        exportDone(false, name);
+    }
+
+    var IMPORT_BAD = '現場マップで書き出したファイル（名前が「genba-map-kiroku-」で始まるもの）をえらんでください。\n今の記録は、そのままです。';
+
+    function applyImport(newRecords, newIcons, doneText) {
+        var beforeRecords = records, beforeIcons = icons;
+        records = newRecords;
+        if (!Store.saveRecords(records)) {
+            records = beforeRecords; // 保存できなかったら、もとのまま
+            showMessage('読み込めませんでした',
+                'スマホの中の保存場所が足りません。\n今の記録は、そのままです。\n写真の多いファイルは、読み込めないことがあります。');
+            return;
+        }
+        icons = newIcons;
+        if (!Store.saveIcons(icons)) icons = beforeIcons;
+        if (selectedId !== null && !findRecord(selectedId)) hideCard();
+        drawMarkers();
+        renderList();
+        renderBackupInfo();
+        showMessage('読み込みました', doneText);
+    }
+
+    function importAdd(parsed) {
+        var m = Backup.merge(records, parsed.records);
+        applyImport(m.records, Backup.mergeIcons(icons, parsed.icons),
+            m.added + '件の記録を足しました。' + (m.same ? '\n同じ記録がすでにあった ' + m.same + '件は、二重にしませんでした。' : ''));
+    }
+
+    function importReplace(parsed) {
+        var now = usableRecords().length;
+        showDialog('今の記録と入れかえますか？',
+            '今の記録 ' + now + '件は消えて、ファイルの記録 ' + parsed.records.length + '件に入れかわります。\n消えた記録は、もとにもどせません。', [
+                { label: 'やめる', kind: 'secondary' },
+                {
+                    label: '入れかえる', kind: 'danger', onClick: function () {
+                        applyImport(Backup.forReplace(parsed.records), Backup.mergeIcons(icons, parsed.icons),
+                            parsed.records.length + '件の記録に入れかえました。');
+                    }
+                }
+            ]);
+    }
+
+    function onImportText(text) {
+        var parsed = Backup.parse(text);
+        if (!parsed.ok) {
+            if (parsed.reason === 'nothing-usable' || parsed.reason === 'no-records') {
+                showMessage('使える記録がありませんでした', 'このファイルには、読み込める記録が入っていませんでした。\n今の記録は、そのままです。');
+            } else {
+                showMessage('このファイルは読み込めませんでした', IMPORT_BAD);
+            }
+            return;
+        }
+        var info = 'ファイルには、' + parsed.records.length + '件の記録があります。' +
+            (parsed.skipped ? '\n（こわれていた ' + parsed.skipped + '件は、とばします）' : '');
+        var now = usableRecords().length;
+        if (now === 0) {
+            showDialog('記録を読み込みますか？', info, [
+                { label: 'やめる', kind: 'secondary' },
+                { label: '読み込む', kind: 'primary', onClick: function () { importAdd(parsed); } }
+            ]);
+            return;
+        }
+        showDialog('どのように読み込みますか？', info + '\n今の記録は ' + now + '件です。', [
+            { label: '今の記録に足す', kind: 'primary', onClick: function () { importAdd(parsed); } },
+            { label: '今の記録と入れかえる', kind: 'secondary', onClick: function () { importReplace(parsed); } },
+            { label: 'やめる', kind: 'secondary' }
+        ]);
+    }
+
+    $('export-btn').addEventListener('click', exportRecords);
+    $('backup-reminder-export').addEventListener('click', exportRecords);
+    $('import-btn').addEventListener('click', function () { $('import-input').click(); });
+    $('import-input').addEventListener('change', function (e) {
+        var f = e.target.files && e.target.files[0];
+        e.target.value = '';
+        if (!f) return;
+        if (f.size > Backup.MAX_FILE_BYTES) {
+            showMessage('ファイルが大きすぎます', IMPORT_BAD);
+            return;
+        }
+        var reader = new FileReader();
+        reader.onload = function () { onImportText(String(reader.result || '')); };
+        reader.onerror = function () { showMessage('このファイルは読み込めませんでした', IMPORT_BAD); };
+        reader.readAsText(f);
+    });
+
+    // ---------- ホーム画面に置く ----------
+    var installPrompt = null;
+
+    function isStandalone() {
+        return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+    }
+
+    function renderInstall() {
+        var text = $('install-text');
+        var btn = $('install-btn');
+        btn.hidden = true;
+        if (isStandalone()) {
+            text.textContent = 'このアプリは、ホーム画面に置いてあります。';
+        } else if (installPrompt) {
+            text.textContent = 'ボタンをおすと、スマホのホーム画面に「現場マップ」を置けます。';
+            btn.hidden = false;
+        } else if (isIPhone()) {
+            text.textContent = 'Safari の下にある「共有」ボタン（四角から上に矢印が出ている絵）をおして、「ホーム画面に追加」をえらんでください。';
+        } else {
+            text.textContent = 'ブラウザの右上のメニュー（点が3つならんだボタン）をおして、「ホーム画面に追加」をえらんでください。';
+        }
+    }
+
+    window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault(); // 勝手に出さず、ボタンをおしたときだけ出す
+        installPrompt = e;
+        renderInstall();
+    });
+    $('install-btn').addEventListener('click', function () {
+        if (!installPrompt) return;
+        var p = installPrompt;
+        installPrompt = null;
+        p.prompt();
+        if (p.userChoice) p.userChoice.then(renderInstall, renderInstall); else renderInstall();
+    });
+
+    // ---------- 電波がなくても開けるようにする（sw.js） ----------
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+        window.addEventListener('load', function () {
+            navigator.serviceWorker.register('sw.js').catch(function () { /* 使えなくても、ふつうに動く */ });
+        });
+    }
 
     // ---------- キーボードの「Esc」で、いちばん上の画面をとじる ----------
     document.addEventListener('keydown', function (e) {

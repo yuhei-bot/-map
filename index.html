@@ -6,6 +6,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#ffffff">
     <title>現場マップ</title>
+    <!-- ホーム画面に置くための設定 -->
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="icon" href="icons/icon-192.png" type="image/png">
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="現場マップ">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <!-- 地図の部品は、ネットにつながらなくても読めるように、アプリの中に入れてある -->
     <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
     <link rel="stylesheet" href="css/style.css">
@@ -16,7 +24,7 @@
 
     <!-- 電波がないときのお知らせ -->
     <div id="offline-banner" class="offline-banner" role="status" hidden>
-        電波がないため、地図が出ないことがあります。記録はこのままできます。
+        電波がないので、地図の絵が出ない場所があります。記録はできます。
     </div>
 
     <!-- 地図の拡大・縮小（2本指を使わなくてもできるように） -->
@@ -29,6 +37,24 @@
             <span class="zoom-symbol" aria-hidden="true">−</span>
             <span class="zoom-label">小さく</span>
         </button>
+        <button type="button" id="locate-me" class="zoom-button locate-button">
+            <span class="zoom-symbol" aria-hidden="true">◎</span>
+            <span class="zoom-label" id="locate-label">いまの<br>場所へ</span>
+        </button>
+    </div>
+
+    <!-- 位置を直すとき：地図のまん中の＋と、下の決めるボタン -->
+    <div id="move-cross" class="move-cross" aria-hidden="true" hidden>
+        <span class="move-cross-label">ここ</span>
+        <span class="move-cross-mark">＋</span>
+    </div>
+    <div id="move-panel" class="bottom-panel" role="region" aria-labelledby="move-title" hidden>
+        <h2 id="move-title" class="move-title">位置を直す</h2>
+        <p class="move-text">地図を指で動かして、まん中の「＋」を正しい場所に合わせてください。地図をおすと、そこがまん中に来ます。</p>
+        <div class="button-row">
+            <button type="button" id="move-cancel" class="button button-secondary">やめる</button>
+            <button type="button" id="move-ok" class="button button-primary">ここに動かす</button>
+        </div>
     </div>
 
     <!-- 画面の下：いちばん使うボタン -->
@@ -36,10 +62,30 @@
         <button type="button" id="record-here" class="button button-primary button-main">
             <span aria-hidden="true">📍</span> いまの場所を記録する
         </button>
-        <button type="button" id="open-list" class="button button-secondary">
-            <span aria-hidden="true">📋</span> 記録を見る・さがす
-        </button>
+        <div class="button-row">
+            <button type="button" id="open-list" class="button button-secondary">
+                <span aria-hidden="true">📋</span> 記録を見る
+            </button>
+            <button type="button" id="voice-command" class="button button-secondary">
+                <span aria-hidden="true">🎤</span> 声で操作
+            </button>
+        </div>
         <p class="hint">地図をおしても、その場所を記録できます。</p>
+    </div>
+
+    <!-- 画面の下：住所・駅名でさがした場所 -->
+    <div id="found-panel" class="bottom-panel" role="region" aria-labelledby="found-title" hidden>
+        <p class="found-kicker">さがした場所</p>
+        <h2 id="found-title" class="found-title"></h2>
+        <p id="found-distance" class="card-distance"></p>
+        <p class="source-text">住所のさがし方：国土地理院（ためしに使っています）</p>
+        <button type="button" id="found-record" class="button button-primary button-main">
+            <span aria-hidden="true">📍</span> ここを記録する
+        </button>
+        <div class="button-row">
+            <button type="button" id="found-close" class="button button-secondary">とじる</button>
+            <button type="button" id="found-go" class="button button-secondary">この場所へ行く</button>
+        </div>
     </div>
 
     <!-- 画面の下：地図のしるしをおしたときに出るカード -->
@@ -51,10 +97,24 @@
                 <p id="card-sub" class="card-sub"></p>
             </div>
         </div>
+        <p id="card-fresh" class="card-fresh" hidden></p>
         <img id="card-photo" class="card-photo" alt="この場所の写真" hidden>
-        <div class="button-row">
+        <!-- いまの場所からの距離（位置情報がないときは、オンにするボタン） -->
+        <p id="card-distance" class="card-distance" role="status"></p>
+        <button type="button" id="card-location-on" class="button button-secondary button-location" hidden>
+            <span aria-hidden="true">📡</span> 位置情報をオンにすると距離が出ます
+        </button>
+        <button type="button" id="card-go" class="button button-primary button-go">
+            <span aria-hidden="true">🧭</span> この場所へ行く
+        </button>
+        <div id="card-check" class="button-row" hidden>
+            <button type="button" id="card-still" class="button button-secondary">まだある</button>
+            <button type="button" id="card-gone" class="button button-secondary">もうない</button>
+        </div>
+        <div class="button-row card-actions">
             <button type="button" id="card-close" class="button button-secondary">とじる</button>
-            <button type="button" id="card-edit" class="button button-primary">見る・直す</button>
+            <button type="button" id="card-share" class="button button-secondary" aria-label="この場所を送る"><span aria-hidden="true">📤</span> 送る</button>
+            <button type="button" id="card-edit" class="button button-secondary">見る・直す</button>
         </div>
     </div>
 
@@ -63,6 +123,15 @@
         <div class="sheet-body">
             <h2 id="editor-title" class="sheet-title">この場所を記録する</h2>
             <p id="editor-date" class="sub-text" hidden></p>
+
+            <section class="field">
+                <h3 class="field-label">場所</h3>
+                <p class="sub-text">GPS は少しずれることがあります。ずれていたら、ここで直せます。</p>
+                <p id="editor-place-note" class="place-note" role="status" hidden></p>
+                <button type="button" id="move-start" class="button button-secondary button-wide">
+                    <span aria-hidden="true">📍</span> 位置を直す
+                </button>
+            </section>
 
             <section class="field">
                 <h3 class="field-label">しるし（1つえらぶ）</h3>
@@ -77,9 +146,24 @@
                 </div>
             </section>
 
+            <!-- 工事・あぶない だけ：いつまで？ -->
+            <section class="field" id="until-field" hidden>
+                <h3 class="field-label">いつまで？</h3>
+                <p class="sub-text">すぎると、地図に「終わったかも？」と出ます。</p>
+                <div class="until-choices" role="radiogroup" aria-label="いつまで">
+                    <button type="button" class="button button-secondary until-choice" role="radio" data-kind="week">1週間</button>
+                    <button type="button" class="button button-secondary until-choice" role="radio" data-kind="month">1か月</button>
+                    <button type="button" class="button button-secondary until-choice" role="radio" data-kind="">わからない</button>
+                </div>
+                <p id="until-now" class="sub-text" hidden></p>
+            </section>
+
             <section class="field">
                 <label for="memo-input" class="field-label">メモ</label>
-                <textarea id="memo-input" class="text-input memo-input" rows="3" placeholder="れい：3番の入口。トラックはここでとめる"></textarea>
+                <textarea id="memo-input" class="text-input memo-input" rows="3"></textarea>
+                <button type="button" id="voice-memo" class="button button-secondary button-wide">
+                    <span aria-hidden="true">🎤</span> 声でメモ
+                </button>
             </section>
 
             <section class="field">
@@ -112,20 +196,104 @@
     </div>
 
     <!-- 記録の一覧・さがす画面 -->
-    <div id="list-sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="list-title" hidden>
+    <div id="list-sheet" class="sheet sheet-scroll" role="dialog" aria-modal="true" aria-labelledby="list-title" hidden>
         <div class="sheet-header">
             <button type="button" id="list-close" class="button button-secondary button-header"><span aria-hidden="true">←</span> 地図にもどる</button>
             <h2 id="list-title" class="sheet-title">記録の一覧</h2>
         </div>
+        <!-- しばらく書き出していないときの、やさしいお知らせ -->
+        <div id="backup-reminder" class="notice" hidden>
+            <p id="backup-reminder-text" class="notice-text"></p>
+            <button type="button" id="backup-reminder-export" class="button button-primary button-wide">
+                <span aria-hidden="true">💾</span> 記録を書き出す
+            </button>
+        </div>
         <div class="list-search">
             <label for="search-input" class="field-label">ことばでさがす</label>
             <input id="search-input" type="text" enterkeyhint="search" class="text-input" placeholder="れい：工事、入口" autocomplete="off">
+            <button type="button" id="voice-search" class="button button-secondary button-wide">
+                <span aria-hidden="true">🎤</span> 声でさがす
+            </button>
+            <button type="button" id="open-place" class="button button-secondary button-wide">
+                <span aria-hidden="true">🗺️</span> 住所・駅名で地図をさがす
+            </button>
         </div>
         <p id="list-count" class="sub-text list-count" role="status"></p>
+        <p id="list-order" class="sub-text list-count"></p>
         <ul id="list-items" class="list-items"></ul>
+
+        <!-- 記録を守る（機種変更・故障のため） -->
+        <section class="list-section" aria-labelledby="backup-title">
+            <h3 id="backup-title" class="section-title">記録を守る</h3>
+            <p class="section-text">記録は、このスマホの中だけにあります。機種を変えるときや、スマホがこわれたときのために、ファイルに書き出しておけます。写真もいっしょに入ります。</p>
+            <p id="backup-last" class="sub-text"></p>
+            <button type="button" id="export-btn" class="button button-secondary button-wide">
+                <span aria-hidden="true">💾</span> 記録をファイルに書き出す
+            </button>
+            <button type="button" id="import-btn" class="button button-secondary button-wide">
+                <span aria-hidden="true">📂</span> ファイルから読み込む
+            </button>
+            <input id="import-input" type="file" accept=".json,application/json,text/plain" hidden>
+        </section>
+
+        <!-- ホーム画面に置く -->
+        <section id="install-section" class="list-section" aria-labelledby="install-title">
+            <h3 id="install-title" class="section-title">ホーム画面に置く</h3>
+            <p id="install-text" class="section-text"></p>
+            <button type="button" id="install-btn" class="button button-secondary button-wide" hidden>
+                <span aria-hidden="true">📲</span> ホーム画面に置く
+            </button>
+        </section>
     </div>
 
     <!-- 確認・お知らせの小さな画面 -->
+    <!-- 住所・駅名で地図をさがす（「さがす」をおしたときだけ問い合わせる） -->
+    <div id="place-sheet" class="sheet sheet-scroll" role="dialog" aria-modal="true" aria-labelledby="place-title" hidden>
+        <div class="sheet-header">
+            <button type="button" id="place-close" class="button button-secondary button-header"><span aria-hidden="true">←</span> もどる</button>
+            <h2 id="place-title" class="sheet-title">住所・駅名で地図をさがす</h2>
+        </div>
+        <form id="place-form" class="list-search" autocomplete="off">
+            <label for="place-input" class="field-label">住所や駅の名前</label>
+            <input id="place-input" type="text" enterkeyhint="search" class="text-input" placeholder="れい：東京駅、千代田区丸の内" maxlength="100">
+            <button type="submit" id="place-go" class="button button-primary button-wide">
+                <span aria-hidden="true">🔍</span> さがす
+            </button>
+            <p class="source-text">住所のさがし方：国土地理院（ためしに使っています）</p>
+        </form>
+        <p id="place-status" class="sub-text list-count place-status" role="status"></p>
+        <ul id="place-items" class="list-items"></ul>
+        <!-- さがす欄が空のときだけ出す -->
+        <section id="place-history" class="place-history" hidden>
+            <h3 class="field-label">最近さがした住所</h3>
+            <ul id="place-history-items" class="history-items"></ul>
+            <button type="button" id="history-clear" class="button button-secondary button-wide">履歴を全部消す</button>
+        </section>
+        <section class="place-settings">
+            <label class="check-row" for="history-on">
+                <input type="checkbox" id="history-on" class="check-box">
+                <span>さがした住所を、履歴に残す</span>
+            </label>
+            <p class="sub-text">履歴は、このスマホの中だけに残ります。ほかには送りません。</p>
+        </section>
+    </div>
+
+    <!-- 声の入力：聞く → 聞き取った言葉を見せる（直せる） → ボタンで決める -->
+    <div id="voice" class="dialog-backdrop" hidden>
+        <div class="dialog voice-box" role="dialog" aria-modal="true" aria-labelledby="voice-title">
+            <h2 id="voice-title" class="dialog-title"></h2>
+            <p id="voice-status" class="dialog-message" role="status"></p>
+            <div id="voice-heard" class="voice-heard" hidden>
+                <label for="voice-text" class="field-label">聞き取った言葉（まちがっていたら、直せます）</label>
+                <textarea id="voice-text" class="text-input voice-text" rows="2"></textarea>
+            </div>
+            <p id="voice-meaning" class="voice-meaning" hidden></p>
+            <ul id="voice-choices" class="voice-choices" hidden></ul>
+            <p id="voice-source" class="source-text" hidden>住所のさがし方：国土地理院（ためしに使っています）</p>
+            <div id="voice-buttons" class="button-row button-col"></div>
+        </div>
+    </div>
+
     <div id="dialog" class="dialog-backdrop" hidden>
         <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="dialog-title" aria-describedby="dialog-message">
             <h2 id="dialog-title" class="dialog-title"></h2>
@@ -138,7 +306,12 @@
     <div id="toast" class="toast" role="status" hidden></div>
 
     <script src="vendor/leaflet/leaflet.js"></script>
+    <script src="js/presets.js"></script>
     <script src="js/storage.js"></script>
+    <script src="js/freshness.js"></script>
+    <script src="js/backup.js"></script>
+    <script src="js/voice.js"></script>
+    <script src="js/address.js"></script>
     <script src="js/app.js"></script>
 </body>
 </html>

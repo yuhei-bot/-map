@@ -130,8 +130,7 @@ h2, h3, p { margin: 0; }
 .zoom-buttons {
     position: fixed;
     right: calc(12px + var(--safe-right));
-    top: 40%;
-    transform: translateY(-50%);
+    top: calc(var(--banner-h, 0px) + var(--safe-top) + 72px);
     z-index: 800;
     display: flex;
     flex-direction: column;
@@ -201,10 +200,45 @@ h2, h3, p { margin: 0; }
     -webkit-box-orient: vertical;
     overflow: hidden;
 }
-.card-sub { font-size: 15px; color: var(--text-sub); }
+.card-sub { font-size: 15px; color: var(--text-sub); word-break: keep-all; overflow-wrap: anywhere; }
+/* いまの場所からの距離 */
+.card-distance { font-size: 18px; font-weight: 700; color: var(--text); }
+.card-distance:empty { display: none; }
+.button-location { width: 100%; font-size: 16px; white-space: normal; }
+.button-go { width: 100%; min-height: 64px; font-size: 20px; }
+.button-wide { width: 100%; }
+
+/* いまの場所（青い点） */
+.me-wrap { pointer-events: none; }
+.me-dot {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--primary);
+    border: 4px solid #fff;
+    box-shadow: 0 0 0 2px var(--primary), 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+.me-label {
+    position: absolute;
+    top: 30px;
+    left: 12px;
+    transform: translateX(-50%);
+    white-space: nowrap;
+    background: var(--primary);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 22px;
+    padding: 0 8px;
+    border-radius: 8px;
+}
+
 .card-photo {
     width: 100%;
-    max-height: 140px;
+    max-height: 100px;
     object-fit: cover;
     border-radius: 12px;
     border: 1px solid var(--border);
@@ -243,6 +277,8 @@ h2, h3, p { margin: 0; }
 
 .button-row { display: flex; gap: var(--gap); }
 .button-row > .button { flex: 1; }
+/* ボタンが3つ以上のときは、たてにならべる（文字が切れないように） */
+.button-col { flex-direction: column; }
 
 /* ---------- 下から出てくる全画面 ---------- */
 .sheet {
@@ -418,10 +454,13 @@ h2, h3, p { margin: 0; }
     font-size: 18px;
     font-weight: 700;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;   /* メモは大事なので2行まで見せる */
+    -webkit-box-orient: vertical;
 }
-.list-item-sub { font-size: 15px; color: var(--text-sub); }
+.list-item-distance { font-size: 16px; font-weight: 700; color: var(--text); }
+.list-item-sub { font-size: 15px; color: var(--text-sub); word-break: keep-all; overflow-wrap: anywhere; }
 .list-item-go { flex: none; font-size: 15px; font-weight: 700; color: var(--primary); }
 .list-empty {
     padding: 24px 8px;
@@ -488,3 +527,197 @@ h2, h3, p { margin: 0; }
     }
     .toast { left: 50%; right: auto; width: 420px; transform: translateX(-50%); }
 }
+
+/* ---------- 一覧の画面：全体を上下に動かせるようにする ---------- */
+.sheet-scroll { overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.sheet-scroll > * { flex-shrink: 0; }
+.sheet-scroll .list-items { flex: none; overflow: visible; padding-bottom: 8px; }
+
+/* やさしいお知らせ（書き出していないとき） */
+.notice {
+    margin: 4px calc(16px + var(--safe-right)) 8px calc(16px + var(--safe-left));
+    padding: 14px;
+    border: 2px solid #92400e;
+    background: #fffbeb;     /* この上の文字は 8 倍以上 */
+    border-radius: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.notice-text { font-size: 16px; color: #451a03; line-height: 1.7; }
+
+.list-section {
+    margin: 16px calc(16px + var(--safe-right)) 0 calc(16px + var(--safe-left));
+    padding: 20px 0 8px;
+    border-top: 2px dashed var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+.list-section:last-child { padding-bottom: calc(32px + var(--safe-bottom)); }
+.section-title { font-size: 20px; font-weight: 700; }
+.section-text { font-size: 16px; line-height: 1.7; }
+
+/* いまの場所へ（2行の文字が入るように、少し高くする） */
+.locate-button { height: auto; min-height: 84px; padding: 6px 0; }
+.locate-button .zoom-label { font-size: 15px; line-height: 1.25; }
+.locate-button:disabled { color: var(--text-sub); background: var(--bg-soft); }
+
+/* 縮尺（ものさし） */
+.leaflet-control-scale { margin-top: 8px !important; }
+.leaflet-control-scale-line {
+    font-size: 14px !important;
+    font-weight: 700;
+    line-height: 1.5 !important;
+    color: var(--text) !important;
+    background: var(--bg) !important;
+    border: 3px solid var(--text) !important;
+    border-top: none !important;
+    padding: 0 6px !important;
+    box-sizing: content-box;
+}
+/* 電波がないお知らせが出ているときは、地図の左上の文字をその下へ */
+.leaflet-top.leaflet-left { top: calc(var(--safe-top) + var(--banner-h, 0px)) !important; }
+
+/* 位置を直す */
+.move-cross {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    z-index: 850;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+.move-cross-mark {
+    font-size: 64px;
+    line-height: 1;
+    font-weight: 700;
+    color: var(--danger);
+    text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 6px #fff;
+    width: 64px;
+    height: 64px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.move-cross-label {
+    position: absolute;
+    bottom: 64px;
+    background: var(--danger);
+    color: #fff;
+    font-size: 15px;
+    font-weight: 700;
+    padding: 0 10px;
+    border-radius: 8px;
+    line-height: 26px;
+    white-space: nowrap;
+}
+.move-title { font-size: 20px; font-weight: 700; }
+.move-text { font-size: 16px; line-height: 1.6; }
+.place-note {
+    font-size: 16px;
+    font-weight: 700;
+    color: #14532d;            /* 白の上で 10 倍 */
+    background: #dcfce7;
+    border: 2px solid #14532d;
+    border-radius: 12px;
+    padding: 10px 12px;
+}
+
+/* ---------- 声の入力 ---------- */
+#voice-memo { margin-top: 8px; }
+.voice-box { max-height: 100%; overflow-y: auto; }
+.voice-heard { display: flex; flex-direction: column; gap: 8px; }
+.voice-text { resize: vertical; line-height: 1.6; }
+.voice-meaning {
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 1.6;
+    padding: 12px 14px;
+    background: #eff6ff;      /* うすい青。文字は濃い色なので差は十分 */
+    border: 2px solid #1d4ed8;
+    border-radius: 12px;
+    white-space: pre-line;
+}
+.voice-choices { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.voice-choice {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px;
+    border: 2px solid var(--border);
+    border-radius: 12px;
+}
+.voice-choice-icon { flex: none; font-size: 28px; }
+.voice-choice-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.voice-choice-memo {
+    font-size: 17px;
+    font-weight: 700;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+}
+.voice-choice-sub { font-size: 15px; color: var(--text); }
+.voice-choice .button { flex: none; min-width: 88px; }
+
+/* ---------- 住所・駅名でさがす ---------- */
+.source-text { font-size: 14px; color: #374151; } /* 白の上で 10 倍 */
+.place-status { white-space: pre-line; font-size: 17px; }
+.found-kicker { font-size: 15px; font-weight: 700; color: #b91c1c; }
+.found-title { font-size: 20px; font-weight: 700; overflow-wrap: anywhere; }
+.found-pin { display: flex; flex-direction: column; align-items: center; }
+.found-pin-label {
+    background: #b91c1c;
+    color: #fff;
+    font-size: 14px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 8px;
+    white-space: nowrap;
+}
+.found-pin-mark { font-size: 40px; line-height: 1; }
+.found-pin { pointer-events: none; } /* さがした場所のしるしはおせない（下の記録のしるしをおせるように） */
+
+/* ---------- 記録の新しさ（いつまで？・終わったかも？） ---------- */
+.until-choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.until-choice { padding-left: 4px; padding-right: 4px; }
+.card-fresh { font-size: 16px; font-weight: 700; white-space: pre-line; color: var(--text); }
+.card-fresh.is-warn {
+    background: #fef3c7;          /* うすい黄色。文字は濃い茶色で 10倍以上 */
+    color: #78350f;
+    border: 2px solid #b45309;
+    border-radius: 12px;
+    padding: 10px 12px;
+}
+.pin-stack { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.pin.is-faded { opacity: 0.45; }  /* 薄くする。文字の「終わったかも？」も出すので、色だけにはしない */
+.pin-status {
+    background: #fef3c7;
+    color: #78350f;
+    border: 2px solid #b45309;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 700;
+    padding: 1px 6px;
+    white-space: nowrap;
+}
+
+/* ---------- 最近さがした住所 ---------- */
+.place-history, .place-settings {
+    padding: 8px calc(16px + var(--safe-right)) 16px calc(16px + var(--safe-left));
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.place-settings { border-top: 2px solid var(--border-soft, #d1d5db); margin-top: 8px; padding-top: 16px; padding-bottom: calc(24px + var(--safe-bottom)); }
+.history-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 16px; }
+.history-item { display: flex; flex-direction: column; gap: 8px; }
+.dialog { max-height: 100%; overflow-y: auto; }
+/* 下のカードが、右のボタンの列にかぶらない高さまで（こえたら中を動かして見る） */
+#point-card, #found-panel { max-height: var(--panel-max, none); overflow-y: auto; }
+.card-actions > .button { padding-left: 4px; padding-right: 4px; }

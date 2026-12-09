@@ -11,7 +11,9 @@
     var KEY_RECORDS = 'field_archive_v5';
     var KEY_ICONS = 'my_icons';
     var KEY_LOCATION_EXPLAINED = 'genba_location_explained';
-    var DEFAULT_ICONS = ['📍', '🚧', '🚛', '🅿️', '⚠️', '🏠', '🏢'];
+    var KEY_LAST_EXPORT = 'genba_last_export'; // 最後に記録を書き出した時間
+    // はじめのしるしは js/presets.js から取る
+    var DEFAULT_ICONS = window.GenbaPresets.icons.map(function (i) { return i.symbol; });
 
     // 読みこめなかったデータは、上書きして消してしまわないように、別の名前で残しておく
     function keepBrokenCopy(key, raw) {
@@ -74,6 +76,15 @@
         },
         setLocationExplained: function () {
             try { localStorage.setItem(KEY_LOCATION_EXPLAINED, '1'); } catch (e) { /* 次にまた説明が出るだけ */ }
+        },
+        getLastExport: function () {
+            try {
+                var v = Number(localStorage.getItem(KEY_LAST_EXPORT));
+                return isFinite(v) && v > 0 ? v : null;
+            } catch (e) { return null; }
+        },
+        setLastExport: function (time) {
+            try { localStorage.setItem(KEY_LAST_EXPORT, String(time)); } catch (e) { /* 次にまたお知らせが出るだけ */ }
         }
     };
 })();

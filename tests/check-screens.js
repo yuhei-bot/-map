@@ -8,87 +8,7 @@ const URL = process.env.APP_URL || 'http://127.0.0.1:8765/index.html';
 const OUT = require('path').join(__dirname, 'shots');
 require('fs').mkdirSync(OUT, { recursive: true });
 
-const results = [];
-function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); console.log((ok ? 'OK  ' : 'NG  ') + name + (detail ? '  ' + detail : '')); }
-
-// 見えている文字・ボタンの大きさと色の差を測る
-async function measure(page, label) {
-  const r = await page.evaluate(() => {
-    function lum(c) {
-      const m = c.match(/rgba?\(([^)]+)\)/); if (!m) return null;
-      const p = m[1].split(',').map(Number);
-      const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
-      return { L: 0.2126 * f(p[0]) + 0.7152 * f(p[1]) + 0.0722 * f(p[2]), a: p[3] === undefined ? 1 : p[3] };
-    }
-    function bgOf(el) {
-      while (el) {
-        const c = getComputedStyle(el).backgroundColor;
-        const l = lum(c); if (l && l.a > 0.9) return l.L;
-        el = el.parentElement;
-      }
-      return 1;
-    }
-    function visible(el) {
-      const r = el.getBoundingClientRect();
-      if (r.width === 0 || r.height === 0) return false;
-      if (r.bottom < 0 || r.top > innerHeight) return false;
-      const s = getComputedStyle(el);
-      return s.visibility !== 'hidden' && s.display !== 'none';
-    }
-    const small = [], lowContrast = [], smallTargets = [], overflow = [], overlaps = [];
-    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    let n;
-    while ((n = walker.nextNode())) {
-      if (!n.textContent.trim()) continue;
-      const el = n.parentElement;
-      if (!visible(el) || el.closest('.leaflet-tile-container')) continue;
-      const s = getComputedStyle(el);
-      const fs = parseFloat(s.fontSize);
-      if (fs < 13) small.push(fs + 'px:' + n.textContent.trim().slice(0, 15));
-      if (el.closest('.pin')) continue; // 絵文字のしるし
-      const fg = lum(s.color); const bg = bgOf(el);
-      const ratio = (Math.max(fg.L, bg) + 0.05) / (Math.min(fg.L, bg) + 0.05);
-      if (ratio < 4.5) lowContrast.push(ratio.toFixed(2) + ':' + n.textContent.trim().slice(0, 15));
-    }
-    const minFont = [];
-    document.querySelectorAll('button, a, input, textarea, label.check-row, .leaflet-marker-icon').forEach(el => {
-      if (!visible(el) || el.type === 'file' || el.closest('label.check-row') !== el && el.closest('label.check-row')) return; // チェックの四角は、行全体が押せる場所
-      const r = el.getBoundingClientRect();
-      const name = (el.textContent || el.getAttribute('aria-label') || el.id || el.tagName).trim().slice(0, 15);
-      if (el.tagName === 'A') { if (r.height < 44 && el.parentElement.getBoundingClientRect().height < 44) smallTargets.push(Math.round(r.width) + 'x' + Math.round(r.height) + ':' + name); return; }
-      if (r.width < 44 || r.height < 44) smallTargets.push(Math.round(r.width) + 'x' + Math.round(r.height) + ':' + name);
-      if (el.tagName === 'BUTTON' && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)) overflow.push(name);
-    });
-    // 押せるもの同士が重なっていないか
-    const btns = [...document.querySelectorAll('button')].filter(visible).filter(b => !b.closest('.leaflet-container'));
-    const topLayer = el => el.closest('#dialog:not([hidden])') ? 3 : el.closest('.sheet:not([hidden])') ? 2 : 1;
-    const maxLayer = Math.max(...btns.map(topLayer));
-    const front = btns.filter(b => topLayer(b) === maxLayer);
-    for (let i = 0; i < front.length; i++) for (let j = i + 1; j < front.length; j++) {
-      const a = front[i].getBoundingClientRect(), c = front[j].getBoundingClientRect();
-      if (a.left < c.right - 1 && c.left < a.right - 1 && a.top < c.bottom - 1 && c.top < a.bottom - 1) overlaps.push(front[i].textContent.trim().slice(0, 8) + '×' + front[j].textContent.trim().slice(0, 8));
-    }
-    const main = document.getElementById('record-here').getBoundingClientRect();
-    return { small, lowContrast, smallTargets, overflow, overlaps, mainH: main.height, hintPx: parseFloat(getComputedStyle(document.querySelector('.hint')).fontSize) };
-  });
-  check(`[${label}] 13px より小さい文字がない`, r.small.length === 0, r.small.join(' / '));
-  check(`[${label}] 色の差 4.5倍以上`, r.lowContrast.length === 0, r.lowContrast.join(' / '));
-  check(`[${label}] 押す場所 44px 以上`, r.smallTargets.length === 0, r.smallTargets.join(' / '));
-  check(`[${label}] ボタンの文字がはみ出さない`, r.overflow.length === 0, r.overflow.join(' / '));
-  check(`[${label}] ボタン同士が重ならない`, r.overlaps.length === 0, r.overlaps.join(' / '));
-  return r;
-}
-
-async function newPage(browser, opts = {}) {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, locale: 'ja-JP', ...opts });
-  const page = await ctx.newPage();
-  // 地図の画像は外から読むので、テストでは止めておく（電波が弱い場所と同じ状態）
-  await page.route('**/tile.openstreetmap.org/**', r => r.abort());
-  const errors = [];
-  page.on('pageerror', e => errors.push(e.message));
-  page.on('dialog', d => { errors.push('native dialog: ' + d.message()); d.dismiss(); });
-  return { ctx, page, errors };
-}
+const { results, check, measure, newPage } = require('./helpers');
 
 (async () => {
   const browser = await chromium.launch();
@@ -117,6 +37,20 @@ async function newPage(browser, opts = {}) {
     check('[1] カードにメモが出る', (await page.textContent('#card-memo')) === '北口の工事現場（見本）');
     await measure(page, '1 カード');
     await page.screenshot({ path: OUT + '/1-card.png' });
+    check('[1] いまの場所が青い点で出る', await page.isVisible('.me-dot') && (await page.textContent('.me-label')) === 'いまここ');
+    check('[1] 同じ場所なら「まっすぐで約10m」', (await page.textContent('#card-distance')) === 'まっすぐで約10m', await page.textContent('#card-distance'));
+    await ctx.setGeolocation({ latitude: 35.0108, longitude: 135.0 }); // 約1.2km 北
+    await page.waitForFunction(() => document.getElementById('card-distance').textContent.includes('km'), null, { timeout: 15000 });
+    check('[1] 動くと距離が「まっすぐで約1.2km」になる', (await page.textContent('#card-distance')) === 'まっすぐで約1.2km', await page.textContent('#card-distance'));
+    await ctx.setGeolocation({ latitude: 35.0034, longitude: 135.0 }); // 約380m
+    await page.waitForFunction(() => document.getElementById('card-distance').textContent.endsWith('m') && !document.getElementById('card-distance').textContent.includes('km'), null, { timeout: 15000 });
+    check('[1] 1kmより近いと「まっすぐで約380m」', (await page.textContent('#card-distance')) === 'まっすぐで約380m', await page.textContent('#card-distance'));
+    check('[1] 「位置情報をオンに…」は出ない', await page.isHidden('#card-location-on'));
+    await page.screenshot({ path: OUT + '/1-card-distance.png' });
+    await page.click('#card-go');
+    await page.click('#dialog-buttons button:text-matches("^🚗 車")');
+    const opened1 = await page.evaluate(() => window.__opened);
+    check('[1] 「この場所へ行く」→「車」で Googleマップの道案内を開く（iPhone以外はすぐ）', opened1.length === 1 && opened1[0] === 'https://www.google.com/maps/dir/?api=1&destination=35.000000%2C135.000000&travelmode=driving', opened1.join());
     await page.click('#card-close');
     await page.click('#open-list');
     check('[1] 一覧に1件', (await page.textContent('#list-count')) === '全部で 1件');
@@ -129,6 +63,13 @@ async function newPage(browser, opts = {}) {
     check('[1] 2回目は説明なしで記録画面', !(await page.isVisible('#dialog')));
     await page.click('#editor-cancel');
     check('[1] 何も書かずにやめると確認なしでとじる', await page.isHidden('#editor') && await page.isHidden('#dialog'));
+    const ph1 = await page.evaluate(() => (document.getElementById('memo-input').placeholder));
+    await page.click('#record-here');
+    await page.waitForSelector('#editor:not([hidden])');
+    const ph2 = await page.evaluate(() => (document.getElementById('memo-input').placeholder));
+    check('[1] メモの例が開くたびにかわる（presets.js から）', ph1 !== ph2 && ph1.startsWith('れい：') && ph2.startsWith('れい：'), ph1 + ' / ' + ph2);
+    await page.click('#editor-cancel');
+    check('[1] 位置情報ありの一覧は「近い順」', await (async () => { await page.click('#open-list'); const t = await page.textContent('#list-order'); await page.click('#list-close'); return t.includes('近い順'); })());
     check('[1] エラーなし', errors.length === 0, errors.join(' | '));
     await ctx.close();
   }
@@ -143,7 +84,7 @@ async function newPage(browser, opts = {}) {
     ];
     await page.addInitScript(o => { if (!localStorage.getItem('field_archive_v5')) { localStorage.setItem('field_archive_v5', JSON.stringify(o)); localStorage.setItem('my_icons', JSON.stringify(['📍', '🚧', '🚛', '🅿️', '⚠️', '🏠', '🏢', '🔧'])); } }, old);
     await page.goto(URL);
-    check('[2] 今までの記録 3件が地図に出る', (await page.locator('.leaflet-marker-icon').count()) === 3);
+    check('[2] 今までの記録 3件が地図に出る', (await page.locator('.leaflet-marker-icon:not(.me-wrap)').count()) === 3);
     await page.screenshot({ path: OUT + '/2-old-data.png' });
     await page.click('#open-list');
     check('[2] 一覧 3件', (await page.textContent('#list-count')) === '全部で 3件');
@@ -161,11 +102,11 @@ async function newPage(browser, opts = {}) {
     check('[2] 保存の形が今までと同じ', saved.length === 3 && saved[0].id === 1700000000000 && saved[0].text === '資材おき場・東（見本）' && Object.keys(saved[0]).sort().join() === 'icon,id,isFav,lat,lng,media,text,type');
     // 拡大・縮小ボタン
     await page.click('#card-close');
-    const t1 = await page.locator('.leaflet-marker-icon').nth(2).boundingBox();
+    const t1 = await page.locator('.leaflet-marker-icon:not(.me-wrap)').nth(2).boundingBox();
     await page.click('#zoom-out'); await page.waitForTimeout(400);
-    const t2 = await page.locator('.leaflet-marker-icon').nth(2).boundingBox();
+    const t2 = await page.locator('.leaflet-marker-icon:not(.me-wrap)').nth(2).boundingBox();
     await page.click('#zoom-in'); await page.click('#zoom-in'); await page.waitForTimeout(400);
-    const t3 = await page.locator('.leaflet-marker-icon').nth(2).boundingBox();
+    const t3 = await page.locator('.leaflet-marker-icon:not(.me-wrap)').nth(2).boundingBox();
     check('[2] 「小さく」「大きく」ボタンで地図が変わる', t1.x !== t2.x && t2.x !== t3.x);
     // メモなしの表示
     await page.click('#open-list');
@@ -174,7 +115,9 @@ async function newPage(browser, opts = {}) {
     await measure(page, '2 一覧');
     await page.click('#list-close');
     // 写真をつける
-    await page.click('.leaflet-marker-icon >> nth=1');
+    await page.click('#open-list');
+    await page.fill('#search-input', '無題');
+    await page.click('.list-item');
     await page.click('#card-edit');
     await page.setInputFiles('#file-input', { name: 'mihon.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFklEQVR4nGP8z8Dwn4GBgYGJAQoAAB4AAgFYQ1cAAAAASUVORK5CYII=', 'base64') });
     await page.waitForSelector('#media-preview img');
@@ -183,7 +126,66 @@ async function newPage(browser, opts = {}) {
     await page.screenshot({ path: OUT + '/2-photo.png', fullPage: true });
     await page.click('#editor-save');
     check('[2] 写真つきのしるしになる', await page.locator('.pin img').count() === 1);
+    // 位置情報なし：★が上、そのあと新しい順
+    if (await page.isVisible('#card-close')) await page.click('#card-close');
+    await page.click('#open-list');
+    await page.fill('#search-input', '');
+    const order1 = await page.$$eval('.list-item-memo', e => e.map(x => x.textContent));
+    check('[2] 位置情報なし：★が上、そのあと新しい順', JSON.stringify(order1) === JSON.stringify(['資材おき場・東（見本）', 'かぎ置き場（見本）', '無題']), order1.join(' / '));
+    check('[2] 並び方の説明が出る', (await page.textContent('#list-order')).includes('新しい順'));
+    await page.click('#list-close');
+    // カード：距離のかわりに「位置情報をオンにすると距離が出ます」
+    await page.click('.leaflet-marker-icon:not(.me-wrap) >> nth=1');
+    check('[2] 位置情報がないと「位置情報をオンにすると距離が出ます」', await page.isVisible('#card-location-on') && (await page.textContent('#card-location-on')).includes('位置情報をオンにすると距離が出ます') && (await page.textContent('#card-distance')) === '');
+    await measure(page, '2 位置情報なしのカード');
+    await page.screenshot({ path: OUT + '/2-card-no-location.png' });
+    await page.click('#card-location-on');
+    check('[2] はじめては、何に使うかの説明が出る', await page.isVisible('text=位置情報を使います'));
+    await page.click('text=つづける');
+    await page.waitForSelector('text=いまの場所がわかりません');
+    check('[2] スマホがことわったら、設定の直し方が出る', (await page.textContent('#dialog-message')).includes('設定'));
+    await page.click('#dialog-buttons button');
+    // スマホの設定で許可した → 開いたままの画面でも、距離が出るようになる
+    await ctx.setGeolocation({ latitude: 35.6823, longitude: 139.7682 }); // 「無題」のすぐ近く
+    await ctx.grantPermissions(['geolocation']);
+    await page.waitForFunction(() => /まっすぐで約/.test(document.getElementById('card-distance').textContent), null, { timeout: 15000 });
+    check('[2] オンにすると距離が出る', /^まっすぐで約\d+m$/.test(await page.textContent('#card-distance')), await page.textContent('#card-distance'));
+    await page.click('#card-close');
+    await page.click('#open-list');
+    const order2 = await page.$$eval('.list-item-memo', e => e.map(x => x.textContent));
+    check('[2] 位置情報あり：★が上、そのあと近い順', JSON.stringify(order2) === JSON.stringify(['資材おき場・東（見本）', '無題', 'かぎ置き場（見本）']), order2.join(' / '));
+    check('[2] 一覧に距離が出る', (await page.textContent('.list-item-distance >> nth=1')).startsWith('まっすぐで約'));
+    check('[2] 並び方の説明が「近い順」になる', (await page.textContent('#list-order')).includes('近い順です'));
+    await measure(page, '2 近い順の一覧');
+    await page.screenshot({ path: OUT + '/2-list-near.png' });
+    await page.click('#list-close');
     check('[2] エラーなし', errors.length === 0, errors.join(' | '));
+    await ctx.close();
+  }
+
+  // ===== iPhone：道案内でGoogleマップかAppleマップをえらぶ =====
+  {
+    const iphone = require('playwright').devices['iPhone 13'];
+    const { ctx, page, errors } = await newPage(browser, { userAgent: iphone.userAgent, viewport: iphone.viewport });
+    await page.addInitScript(() => { localStorage.setItem('field_archive_v5', JSON.stringify([{ id: 1700000000000, lat: 35.6812, lng: 139.7671, text: '裏口（見本）', icon: '🏢', media: null, type: null, isFav: false }])); });
+    await page.goto(URL);
+    await page.click('.leaflet-marker-icon:not(.me-wrap)');
+    await page.click('#card-go');
+    await page.click('#dialog-buttons button:text-matches("^🚶 歩き")');
+    check('[iPhone] 「どの地図で道案内をしますか？」が出る', await page.isVisible('text=どの地図で道案内をしますか？'));
+    const m = await measure(page, 'iPhone 地図えらび');
+    await page.screenshot({ path: OUT + '/iphone-choose-map.png' });
+    await page.click('#dialog-buttons >> text=やめる');
+    check('[iPhone] 「やめる」で何も開かない', (await page.evaluate(() => window.__opened.length)) === 0);
+    await page.click('#card-go');
+    await page.click('#dialog-buttons button:text-matches("^🚶 歩き")');
+    await page.click('#dialog-buttons >> text=Appleマップ');
+    await page.click('#card-go');
+    await page.click('#dialog-buttons button:text-matches("^🚶 歩き")');
+    await page.click('#dialog-buttons >> text=Googleマップ');
+    const opened = await page.evaluate(() => window.__opened);
+    check('[iPhone] Appleマップ・Googleマップの道案内を開く（歩き）', opened[0] === 'https://maps.apple.com/?daddr=35.681200%2C139.767100&dirflg=w' && opened[1].startsWith('https://www.google.com/maps/dir/?api=1&destination=35.681200') && opened[1].endsWith('travelmode=walking'), opened.join(' | '));
+    check('[iPhone] エラーなし', errors.length === 0, errors.join(' | '));
     await ctx.close();
   }
 
@@ -229,7 +231,7 @@ async function newPage(browser, opts = {}) {
     await page.click('text=保存しないでもどる');
     check('[3] 「もどる」で保存されない', (await page.evaluate(() => JSON.parse(localStorage.getItem('field_archive_v5')).length)) === 1);
     // 消す：やめる→残る、消す→消える
-    await page.click('.leaflet-marker-icon');
+    await page.click('.leaflet-marker-icon:not(.me-wrap)');
     await page.click('#card-edit');
     await page.click('#delete-btn');
     check('[3] 消す前に確認', await page.isVisible('text=消した記録は、もとにもどせません。'));
@@ -239,7 +241,7 @@ async function newPage(browser, opts = {}) {
     check('[3] やめると残る', (await page.evaluate(() => JSON.parse(localStorage.getItem('field_archive_v5')).length)) === 1);
     await page.click('#delete-btn');
     await page.click('#dialog-buttons >> text=消す');
-    check('[3] 消すと消える', (await page.evaluate(() => JSON.parse(localStorage.getItem('field_archive_v5')).length)) === 0 && (await page.locator('.leaflet-marker-icon').count()) === 0);
+    check('[3] 消すと消える', (await page.evaluate(() => JSON.parse(localStorage.getItem('field_archive_v5')).length)) === 0 && (await page.locator('.leaflet-marker-icon:not(.me-wrap)').count()) === 0);
     // 位置情報を許可しない
     await page.click('#record-here');
     await page.click('text=つづける');
@@ -248,9 +250,26 @@ async function newPage(browser, opts = {}) {
     await page.screenshot({ path: OUT + '/3-geo-error.png' });
     await page.click('#dialog-buttons button');
     check('[3] ボタンが元にもどる', (await page.textContent('#record-here')).includes('いまの場所を記録する') && !(await page.isDisabled('#record-here')));
+    check('[3] 許可がないと青い点は出ない', await page.locator('.me-dot').count() === 0);
+    await page.mouse.click(150, 300);
+    await page.fill('#memo-input', '危ない段差（見本）');
+    await page.click('#editor-save');
+    check('[3] 許可がないカードは「位置情報をオンに…」', await page.isVisible('#card-location-on'));
+    await page.click('#card-location-on');
+    await page.waitForSelector('text=いまの場所がわかりません');
+    check('[3] 許可がないままおすと、設定の直し方が出る', (await page.textContent('#dialog-message')).includes('設定') && !(await page.textContent('#dialog-message')).includes('地図を指で'));
+    await page.click('#dialog-buttons button');
+    await page.click('#card-location-on');
+    await page.waitForSelector('text=いまの場所がわかりません');
+    check('[3] 何度おしても同じ案内（こわれない）', true);
+    await page.click('#dialog-buttons button');
+    await page.click('#card-go'); await page.click('#dialog-buttons >> nth=0');
+    await page.click('#card-go'); await page.click('#dialog-buttons >> nth=0');
+    check('[3] 「この場所へ行く」を2回おしても、こわれない', (await page.evaluate(() => window.__opened.length)) === 2);
+    await page.click('#card-close');
     // 保存場所がいっぱい
     await page.evaluate(() => { const orig = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === 'field_archive_v5') throw new DOMException('full', 'QuotaExceededError'); return orig.call(this, k, v); }; });
-    await page.mouse.click(150, 300);
+    await page.mouse.click(250, 200);
     await page.fill('#memo-input', 'いっぱいのとき');
     await page.click('#editor-save');
     check('[3] いっぱいのとき「保存できませんでした」と出て画面はそのまま', await page.isVisible('text=保存できませんでした') && await page.isVisible('#editor') && (await page.inputValue('#memo-input')) === 'いっぱいのとき');

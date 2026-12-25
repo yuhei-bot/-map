@@ -1,0 +1,44 @@
+# 現場マップ：GitHub に保存するたびに、テストを自動で動かす
+# - 本体（main）に入れたとき と、プルリクエストを出したり直したりしたとき に動く
+# - 公開しているリポジトリなので、GitHub の自動テストは無料で使える
+name: テスト
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: ファイルを取ってくる
+        uses: actions/checkout@v4
+
+      - name: Node.js を用意する
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: テストの道具（Playwright）を入れる
+        run: npm ci
+
+      - name: テスト用のブラウザを入れる
+        run: npx playwright install --with-deps chromium
+
+      - name: アプリをテスト用に開く
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 > /tmp/server.log 2>&1 &
+          for i in $(seq 1 20); do
+            curl -sf http://127.0.0.1:8765/index.html > /dev/null && exit 0
+            sleep 1
+          done
+          echo "アプリを開けませんでした"; cat /tmp/server.log; exit 1
+
+      - name: テストを全部動かす
+        run: npm test

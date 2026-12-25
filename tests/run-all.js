@@ -12,7 +12,8 @@ const FILES = [
   'check-map.js',
   'check-voice.js',
   'check-place.js',
-  'check-fresh.js'
+  'check-fresh.js',
+  'check-photos.js'
 ];
 
 const failed = [];

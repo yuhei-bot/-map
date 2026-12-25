@@ -1576,7 +1576,14 @@
 
     var IMPORT_BAD = '現場マップで書き出したファイル（名前が「genba-map-kiroku-」で始まるもの）をえらんでください。\n今の記録は、そのままです。';
 
+    // 写真の多いファイルでも読み込めるように、先に写真を大きな保存場所へ入れてから保存する
     function applyImport(newRecords, newIcons, doneText) {
+        Store.preparePhotos(newRecords).then(function () {
+            saveImport(newRecords, newIcons, doneText);
+        });
+    }
+
+    function saveImport(newRecords, newIcons, doneText) {
         var beforeRecords = records, beforeIcons = icons;
         records = newRecords;
         if (!Store.saveRecords(records)) {
@@ -2099,6 +2106,13 @@
 
     // ---------- はじめ ----------
     drawMarkers();
+    // 写真は大きな保存場所（IndexedDB）から少しおくれて届くので、届いたら地図とカードに出しなおす
+    // （一覧は、開いているあいだに並びが動かないように、次に開いたときに出る）
+    Store.onPhotosReady(function (changed) {
+        if (!changed) return;
+        drawMarkers();
+        if (selectedId !== null && !$('point-card').hidden) showCard(selectedId);
+    });
     // テストのときだけ（アドレスに ?test=1 があるとき）、地図のようすを外から読めるようにする
     if (/[?&]test=1/.test(location.search)) {
         window.__genba = {

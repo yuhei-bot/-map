@@ -90,7 +90,7 @@ async function waitDialog(page, title, ms = 15000) {
     const text = JSON.stringify({ app: 'genba-map', format: 1, records, icons: [] });
     check('[2] 見本のファイルは 10MB くらい（今までなら入りきらない量）', text.length > 9 * 1024 * 1024, Math.round(text.length / 1024 / 1024) + 'MB');
     await importFile(page, 'genba-map-kiroku-20261226.json', text);
-    await page.click('#dialog-buttons >> text=今の記録に足す');
+    await page.click('#dialog-buttons >> text=読み込む'); // 記録がないスマホでは「読み込む」だけ
     check('[2] 写真が40枚あっても「読み込みました」と出る', await waitDialog(page, '読み込みました'));
     check('[2] localStorage には写真を外した小さい記録だけが入る', (await storedSize(page)) < 100 * 1024, Math.round((await storedSize(page)) / 1024) + 'KB');
     check('[2] 40件とも記録に入る', (await stored(page)).length === N);

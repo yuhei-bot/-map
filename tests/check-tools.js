@@ -30,6 +30,25 @@ function seed(page, records, extra) {
   }, [records, extra]);
 }
 const stored = page => page.evaluate(() => JSON.parse(localStorage.getItem('field_archive_v5') || '[]'));
+// 保存されている記録に、大きな保存場所（IndexedDB）の写真をもどしたもの（画面で見えるのと同じ形）
+const storedWithPhotos = page => page.evaluate(() => new Promise(resolve => {
+  const list = JSON.parse(localStorage.getItem('field_archive_v5') || '[]');
+  const req = indexedDB.open('genba-map');
+  req.onsuccess = () => {
+    const db = req.result;
+    if (!db.objectStoreNames.contains('photos')) { db.close(); return resolve(list); }
+    const store = db.transaction('photos', 'readonly').objectStore('photos');
+    let left = list.filter(r => r.photoKey).length;
+    if (!left) { db.close(); return resolve(list); }
+    list.forEach(r => {
+      if (!r.photoKey) return;
+      const g = store.get(r.photoKey);
+      g.onsuccess = () => { if (g.result) { r.media = g.result; delete r.photoKey; } if (--left === 0) { db.close(); resolve(list); } };
+    });
+  };
+  req.onerror = () => resolve(list);
+}));
+const waitDialogTitle = (page, t) => page.waitForFunction(t => !document.getElementById('dialog').hidden && document.getElementById('dialog-title').textContent === t, t, { timeout: 15000 }).then(() => true, () => false);
 async function importFile(page, name, text) {
   await page.setInputFiles('#import-input', { name, mimeType: 'application/json', buffer: Buffer.from(text) });
   await page.waitForSelector('#dialog:not([hidden])');
@@ -115,7 +134,8 @@ const closeDialog = page => page.click('#dialog-buttons button >> nth=-1');
     await importFile(n.page, 'genba-map-kiroku-20261208.json', exported);
     check('[2] 新しいスマホでは「読み込みますか？」だけ', (await dialogTitle(n.page)) === '記録を読み込みますか？' && (await dialogText(n.page)).includes('2件'));
     await n.page.click('#dialog-buttons >> text=読み込む');
-    check('[2] 読み込むと、記録と写真がもどる', JSON.stringify(await stored(n.page)) === JSON.stringify(SAMPLE));
+    check('[2] 読み込むと「読み込みました」と出る', await waitDialogTitle(n.page, '読み込みました'));
+    check('[2] 読み込むと、記録と写真がもどる', JSON.stringify(await storedWithPhotos(n.page)) === JSON.stringify(SAMPLE));
     await closeDialog(n.page);
     check('[2] 一覧にも出る', (await n.page.textContent('#list-count')) === '全部で 2件');
     // もう一度足しても二重にならない

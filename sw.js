@@ -15,7 +15,7 @@
    ========================================================= */
 'use strict';
 
-var VERSION = '2026-12-26-1';
+var VERSION = '2026-12-26-2';
 var SHELL_CACHE = 'genba-shell-' + VERSION;
 var TILE_CACHE = 'genba-tiles-v1';
 var TILE_LIMIT = 1500;          // 地図の絵を残す数の上限（だいたい 30MB くらいまで）
@@ -31,6 +31,11 @@ var SHELL_FILES = [
     './js/backup.js',
     './js/voice.js',
     './js/address.js',
+    './js/screens/place.js',
+    './js/screens/share.js',
+    './js/screens/backup-screen.js',
+    './js/screens/install.js',
+    './js/screens/voice-screen.js',
     './js/app.js',
     './vendor/leaflet/leaflet.js',
     './vendor/leaflet/leaflet.css',

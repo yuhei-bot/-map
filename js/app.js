@@ -73,6 +73,58 @@
         return records.filter(Store.isUsableRecord);
     }
 
+    // ---------- 分けたファイル（js/screens/）にわたす名前 ----------
+    // 名前は呼ばれたときに読むので、あとで中身が変わっても、いつも今の値がわたる
+    var Address, ADDRESS_DOWN, openPlace, History, hideFound, sharePlace, renderBackupInfo, renderInstall, closeVoice, renderIconSelector, updatePreview, startWatching, distanceMeters, distanceText, updateCardDistance, explainLocationThen, findCurrentPlace, isIPhone, openRoute, renderList, openList;
+    var app = {};
+    Object.defineProperties(app, {
+        $: { get: function () { return $; } },
+        ADDRESS_DOWN: { get: function () { return ADDRESS_DOWN; } },
+        Address: { get: function () { return Address; } },
+        Backup: { get: function () { return Backup; } },
+        History: { get: function () { return History; } },
+        ICON_NAMES: { get: function () { return ICON_NAMES; } },
+        Store: { get: function () { return Store; } },
+        closeSheet: { get: function () { return closeSheet; } },
+        distanceMeters: { get: function () { return distanceMeters; } },
+        distanceText: { get: function () { return distanceText; } },
+        drawMarkers: { get: function () { return drawMarkers; } },
+        editor: { get: function () { return editor; } },
+        editorState: { get: function () { return editorState; } },
+        explainLocationThen: { get: function () { return explainLocationThen; } },
+        findCurrentPlace: { get: function () { return findCurrentPlace; } },
+        findRecord: { get: function () { return findRecord; } },
+        here: { get: function () { return here; } },
+        hideCard: { get: function () { return hideCard; } },
+        iconName: { get: function () { return iconName; } },
+        icons: { get: function () { return icons; }, set: function (v) { icons = v; } },
+        isIPhone: { get: function () { return isIPhone; } },
+        map: { get: function () { return map; } },
+        memoOf: { get: function () { return memoOf; } },
+        openEditorNew: { get: function () { return openEditorNew; } },
+        openList: { get: function () { return openList; } },
+        openPlace: { get: function () { return openPlace; } },
+        openRoute: { get: function () { return openRoute; } },
+        openSheet: { get: function () { return openSheet; } },
+        records: { get: function () { return records; }, set: function (v) { records = v; } },
+        renderList: { get: function () { return renderList; } },
+        selectedId: { get: function () { return selectedId; } },
+        showDialog: { get: function () { return showDialog; } },
+        showMessage: { get: function () { return showMessage; } },
+        showToast: { get: function () { return showToast; } },
+        usableRecords: { get: function () { return usableRecords; } },
+        icons: { get: function () { return icons; } },
+        renderUntil: { get: function () { return renderUntil; } },
+        PHOTO_MAX_SIZE: { get: function () { return PHOTO_MAX_SIZE; } },
+        recordButton: { get: function () { return recordButton; } },
+        setFinding: { get: function () { return setFinding; } },
+        locationError: { get: function () { return locationError; } },
+        Fresh: { get: function () { return Fresh; } },
+        renderBackupInfo: { get: function () { return renderBackupInfo; } },
+        renderInstall: { get: function () { return renderInstall; } },
+        showCard: { get: function () { return showCard; } }
+    });
+
     // ---------- お知らせ ----------
     function showToast(text) {
         var t = $('toast');
@@ -359,144 +411,12 @@
         if (selectedId !== null) openEditorExisting(selectedId);
     });
 
-    // ---------- しるしをえらぶ ----------
-    function renderIconSelector() {
-        var box = $('icon-selector');
-        box.textContent = '';
-        icons.forEach(function (icon) {
-            var b = document.createElement('button');
-            b.type = 'button';
-            b.className = 'icon-choice';
-            b.setAttribute('role', 'radio');
-            b.setAttribute('aria-checked', icon === editor.icon ? 'true' : 'false');
-            var sym = document.createElement('span');
-            sym.className = 'icon-choice-symbol';
-            sym.setAttribute('aria-hidden', 'true');
-            sym.textContent = icon;
-            var name = document.createElement('span');
-            name.className = 'icon-choice-label';
-            name.textContent = ICON_NAMES[icon] || 'じぶんの';
-            b.appendChild(sym);
-            b.appendChild(name);
-            b.setAttribute('aria-label', ICON_NAMES[icon] ? ICON_NAMES[icon] : icon);
-            b.addEventListener('click', function () {
-                editor.icon = icon;
-                renderIconSelector();
-                renderUntil();
-            });
-            box.appendChild(b);
-        });
-    }
-
-    function countChars(text) {
-        if (window.Intl && Intl.Segmenter) {
-            return Array.from(new Intl.Segmenter('ja', { granularity: 'grapheme' }).segment(text)).length;
-        }
-        return Array.from(text).length;
-    }
-
-    $('add-icon-open').addEventListener('click', function () {
-        $('add-icon-form').hidden = false;
-        $('add-icon-open').hidden = true;
-        $('add-icon-input').value = '';
-        $('add-icon-input').focus();
-    });
-
-    $('add-icon-save').addEventListener('click', function () {
-        var value = $('add-icon-input').value.trim();
-        if (value === '') {
-            showMessage('しるしが入っていません', '絵文字か文字を入れてから「ふやす」をおしてください。');
-            return;
-        }
-        if (countChars(value) > 3) {
-            showMessage('文字が多すぎます', 'しるしは3文字までです。短くしてから、もう一度おしてください。');
-            return;
-        }
-        if (icons.indexOf(value) === -1) {
-            icons.push(value);
-            if (!Store.saveIcons(icons)) {
-                icons.pop();
-                showMessage('しるしをふやせませんでした', 'スマホの中がいっぱいかもしれません。いらない写真などを消してから、もう一度ためしてください。');
-                return;
-            }
-        }
-        editor.icon = value;
-        $('add-icon-form').hidden = true;
-        $('add-icon-open').hidden = false;
-        renderIconSelector();
-    });
-
-    // ---------- 写真 ----------
-    function updatePreview() {
-        var p = $('media-preview');
-        p.textContent = '';
-        if (editor.media) {
-            var el;
-            if (editor.mediaType === 'video') {
-                el = document.createElement('video');
-                el.controls = true;   // 前に保存した動画は、見られるようにしておく
-            } else {
-                el = document.createElement('img');
-                el.alt = 'えらんだ写真';
-            }
-            el.src = editor.media;
-            p.appendChild(el);
-            p.hidden = false;
-            $('photo-remove').hidden = false;
-            $('photo-pick-label').textContent = '写真をかえる';
-        } else {
-            p.hidden = true;
-            $('photo-remove').hidden = true;
-            $('photo-pick-label').textContent = '写真をとる・えらぶ';
-        }
-    }
-
-    // 写真をそのまま保存すると、すぐにスマホの中の保存場所がいっぱいになるので、小さくしてから保存する
-    function shrinkPhoto(file) {
-        return new Promise(function (resolve, reject) {
-            var url = URL.createObjectURL(file);
-            var img = new Image();
-            img.onload = function () {
-                var w = img.naturalWidth, h = img.naturalHeight;
-                var scale = Math.min(1, PHOTO_MAX_SIZE / Math.max(w, h));
-                var canvas = document.createElement('canvas');
-                canvas.width = Math.round(w * scale);
-                canvas.height = Math.round(h * scale);
-                canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-                URL.revokeObjectURL(url);
-                resolve(canvas.toDataURL('image/jpeg', 0.8));
-            };
-            img.onerror = function () {
-                URL.revokeObjectURL(url);
-                reject(new Error('cannot read image'));
-            };
-            img.src = url;
-        });
-    }
-
-    $('photo-pick').addEventListener('click', function () { $('file-input').click(); });
-    $('photo-remove').addEventListener('click', function () {
-        editor.media = null;
-        editor.mediaType = null;
-        updatePreview();
-    });
-    $('file-input').addEventListener('change', function (e) {
-        var f = e.target.files && e.target.files[0];
-        e.target.value = '';
-        if (!f) return;
-        if (!/^image\//.test(f.type)) {
-            showMessage('写真ではありません', '写真をえらんでください。動画は使えません。');
-            return;
-        }
-        shrinkPhoto(f).then(function (dataUrl) {
-            editor.media = dataUrl;
-            editor.mediaType = 'image';
-            updatePreview();
-        }, function () {
-            showMessage('この写真は使えませんでした', 'ちがう写真をえらぶか、もう一度とってください。');
-        });
-    });
-
+    // ---------- しるしをえらぶ（js/screens/icon-picker.js） ----------
+    var iconPickerScreen = window.GenbaScreens.iconPicker(app);
+    renderIconSelector = iconPickerScreen.renderIconSelector;
+    // ---------- 写真（js/screens/photo.js） ----------
+    var photoScreen = window.GenbaScreens.photo(app);
+    updatePreview = photoScreen.updatePreview;
     // ---------- 記録する・直す画面 ----------
     function editorState() {
         return JSON.stringify([editor.icon, $('memo-input').value, editor.media, $('fav-check').checked, editor.untilKind]);
@@ -702,226 +622,14 @@
         }
     }
 
-    // ---------- いまの場所（青い点と距離） ----------
-    var meMarker = null;
-    var meCircle = null;
-    var WATCH_OPTIONS = { enableHighAccuracy: true, timeout: 20000, maximumAge: 10000 };
-
-    function drawMe() {
-        if (!here.pos) return;
-        var ll = [here.pos.lat, here.pos.lng];
-        if (!meMarker) {
-            var el = document.createElement('div');
-            var dot = document.createElement('div');
-            dot.className = 'me-dot';
-            var label = document.createElement('div');
-            label.className = 'me-label';
-            label.textContent = 'いまここ';
-            el.appendChild(dot);
-            el.appendChild(label);
-            meMarker = L.marker(ll, {
-                icon: L.divIcon({ html: el, className: 'me-wrap', iconSize: [24, 24], iconAnchor: [12, 12] }),
-                interactive: false,
-                keyboard: false,
-                zIndexOffset: -1000 // 記録のしるしの下にして、しるしをおしやすくする
-            }).addTo(map);
-            // 青い円：場所のずれの大きさ（このくらいずれているかもしれない、の目安）
-            meCircle = L.circle(ll, {
-                radius: here.pos.acc || 0,
-                interactive: false,
-                color: '#1d4ed8',
-                weight: 1,
-                fillColor: '#1d4ed8',
-                fillOpacity: 0.1
-            }).addTo(map);
-        } else {
-            meMarker.setLatLng(ll);
-            meCircle.setLatLng(ll);
-            meCircle.setRadius(here.pos.acc || 0);
-        }
-    }
-
-    function setHere(pos) {
-        here.pos = {
-            lat: pos.coords.latitude,
-            lng: pos.coords.longitude,
-            acc: pos.coords.accuracy && pos.coords.accuracy < 2000 ? pos.coords.accuracy : 0,
-            time: Date.now()
-        };
-        here.status = 'on';
-        drawMe();
-        updateCardDistance();
-    }
-
-    function onWatchError(err) {
-        if (err && err.code === 1) {
-            here.status = 'denied';
-            if (here.watchId !== null) navigator.geolocation.clearWatch(here.watchId);
-            here.watchId = null;
-        } else if (!here.pos) {
-            here.status = 'unavailable';
-        }
-        updateCardDistance();
-        // 人がボタンをおしたときだけ、どうすればいいかを出す（勝手に何度も出さない）
-        if (here.userAsked && (here.status === 'denied' || here.status === 'unavailable')) {
-            here.userAsked = false;
-            locationError(err, true);
-        }
-    }
-
-    function startWatching() {
-        if (!navigator.geolocation) {
-            here.status = 'unavailable';
-            updateCardDistance();
-            if (here.userAsked) {
-                here.userAsked = false;
-                showMessage('いまの場所がわかりません', 'このスマホでは、いまの場所を調べられません。');
-            }
-            return;
-        }
-        if (here.watchId !== null) return;
-        if (!here.pos) here.status = 'waiting';
-        updateCardDistance();
-        here.watchId = navigator.geolocation.watchPosition(setHere, onWatchError, WATCH_OPTIONS);
-    }
-
-    // 2つの場所の、まっすぐの距離（メートル）
-    function distanceMeters(a, b) {
-        var R = 6371000;
-        var toRad = Math.PI / 180;
-        var dLat = (b.lat - a.lat) * toRad;
-        var dLng = (b.lng - a.lng) * toRad;
-        var x = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-            Math.cos(a.lat * toRad) * Math.cos(b.lat * toRad) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
-        return 2 * R * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
-    }
-
-    function distanceText(m) {
-        if (m < 1000) return 'まっすぐで約' + Math.max(10, Math.round(m / 10) * 10) + 'm';
-        if (m < 10000) return 'まっすぐで約' + (Math.round(m / 100) / 10) + 'km';
-        return 'まっすぐで約' + Math.round(m / 1000) + 'km';
-    }
-
-    function distanceTo(d) {
-        if (here.status !== 'on' || !here.pos) return null;
-        return distanceMeters(here.pos, d);
-    }
-
-    function updateCardDistance() {
-        var d = selectedId !== null ? findRecord(selectedId) : null;
-        var text = $('card-distance');
-        var btn = $('card-location-on');
-        if (!d) return;
-        var m = distanceTo(d);
-        if (m !== null) {
-            text.textContent = distanceText(m);
-            btn.hidden = true;
-        } else if (here.status === 'waiting') {
-            text.textContent = 'いまの場所をさがしています…';
-            btn.hidden = true;
-        } else {
-            text.textContent = '';
-            btn.hidden = false;
-        }
-    }
-
-    // はじめての時だけ、何のために位置情報を使うかを先に説明する
-    function explainLocationThen(next) {
-        if (Store.wasLocationExplained()) {
-            next();
-            return;
-        }
-        showDialog('位置情報を使います',
-            'いまいる場所を記録したり、地図に青い点で出したり、記録した場所までの距離を出したりするために、スマホの位置情報を使います。\nこのあと出るたずねる画面で「許可」をおしてください。\n場所は、このスマホの中だけに保存されます。', [
-                { label: 'やめる', kind: 'secondary' },
-                {
-                    label: 'つづける', kind: 'primary', onClick: function () {
-                        Store.setLocationExplained();
-                        next();
-                    }
-                }
-            ]);
-    }
-
-    function recordAt(latlng) {
-        hideCard();
-        map.setView([latlng.lat, latlng.lng], 18, { animate: false });
-        openEditorNew(latlng, 'いまの場所を記録する');
-    }
-
-    function findCurrentPlace() {
-        if (!navigator.geolocation) {
-            showMessage('いまの場所がわかりません', 'このスマホでは、いまの場所を調べられません。\n地図を指でおして、場所をえらんで記録してください。');
-            return;
-        }
-        // 30秒以内にわかった場所があれば、それを使う（待たせない）
-        if (here.status === 'on' && here.pos && Date.now() - here.pos.time < 30000) {
-            recordAt(here.pos);
-            return;
-        }
-        setFinding(true);
-        navigator.geolocation.getCurrentPosition(function (pos) {
-            setFinding(false);
-            setHere(pos);
-            startWatching();
-            recordAt(here.pos);
-        }, function (err) {
-            if (err && err.code === 1) onWatchError(err);
-            locationError(err);
-        }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 30000 });
-    }
-
-    recordButton.addEventListener('click', function () {
-        explainLocationThen(findCurrentPlace);
-    });
-
-    // 前に許可してもらっているときは、開いたときから青い点を出す（たずねる画面は出さない）
-    (function startIfAllowed() {
-        if (!navigator.geolocation) return;
-        if (navigator.permissions && navigator.permissions.query) {
-            navigator.permissions.query({ name: 'geolocation' }).then(function (p) {
-                if (p.state === 'granted') startWatching();
-                p.onchange = function () { if (p.state === 'granted') startWatching(); };
-            }, function () { /* 調べられないときは、ボタンがおされるまで待つ */ });
-        }
-    })();
-
-    // ---------- いまの場所へ（地図をもどす） ----------
-    var locateBtn = $('locate-me');
-
-    function showHereOnMap() {
-        map.setView([here.pos.lat, here.pos.lng], Math.max(map.getZoom(), 17), { animate: false });
-    }
-
-    function setLocating(on) {
-        locateBtn.disabled = on;
-        $('locate-label').innerHTML = on ? 'さがし<br>ています' : 'いまの<br>場所へ';
-    }
-
-    locateBtn.addEventListener('click', function () {
-        explainLocationThen(function () {
-            if (!navigator.geolocation) {
-                showMessage('いまの場所がわかりません', 'このスマホでは、いまの場所を調べられません。');
-                return;
-            }
-            if (here.status === 'on' && here.pos) {
-                showHereOnMap();
-                return;
-            }
-            setLocating(true);
-            navigator.geolocation.getCurrentPosition(function (pos) {
-                setLocating(false);
-                setHere(pos);
-                startWatching();
-                showHereOnMap();
-            }, function (err) {
-                setLocating(false);
-                if (err && err.code === 1) onWatchError(err);
-                locationError(err, true);
-            }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 30000 });
-        });
-    });
-
+    // ---------- いまの場所（青い点と距離）・いまの場所へ（js/screens/here.js） ----------
+    var hereScreen = window.GenbaScreens.here(app);
+    startWatching = hereScreen.startWatching;
+    distanceMeters = hereScreen.distanceMeters;
+    distanceText = hereScreen.distanceText;
+    updateCardDistance = hereScreen.updateCardDistance;
+    explainLocationThen = hereScreen.explainLocationThen;
+    findCurrentPlace = hereScreen.findCurrentPlace;
     // ---------- 位置を直す（地図を動かして、まん中の＋に合わせる） ----------
     var moving = null; // 直している間だけ、もとの画面のようすを覚えておく
 
@@ -983,243 +691,14 @@
     $('move-ok').addEventListener('click', function () { endMove(true); });
     $('move-cancel').addEventListener('click', function () { endMove(false); });
 
-    // ---------- 道案内（ほかの地図アプリにまかせる） ----------
-    function isIPhone() {
-        var ua = navigator.userAgent || '';
-        return /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
-    }
-
-    function openOutside(url) {
-        var w = window.open(url, '_blank');
-        if (w) {
-            try { w.opener = null; } catch (e) { /* 何もしない */ }
-        } else {
-            location.href = url; // 新しい画面が開けないときは、この画面で開く
-        }
-    }
-
-    // 行き方：Googleマップの travelmode と、Appleマップの行き方
-    // （Appleマップの自転車は新しい形のリンクでしか指定できないので、そこだけ形がちがう）
-    var TRAVEL_KEY = 'genba_travel_mode';
-    var TRAVEL_MODES = [
-        { key: 'walking', label: '🚶 歩き', apple: 'w' },
-        { key: 'bicycling', label: '🚲 自転車', apple: 'cycling' },
-        { key: 'driving', label: '🚗 車', apple: 'd' },
-        { key: 'transit', label: '🚃 電車・バス', apple: 'r' }
-    ];
-
-    function lastTravelMode() {
-        var k = null;
-        try { k = localStorage.getItem(TRAVEL_KEY); } catch (e) { /* 覚えられないときは、目立たせないだけ */ }
-        return TRAVEL_MODES.some(function (m) { return m.key === k; }) ? k : null;
-    }
-
-    function routeUrls(d, mode) {
-        var dest = d.lat.toFixed(6) + ',' + d.lng.toFixed(6);
-        var google = 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(dest) + '&travelmode=' + mode.key;
-        var apple = mode.apple === 'cycling'
-            ? 'https://maps.apple.com/directions?destination=' + encodeURIComponent(dest) + '&mode=cycling'
-            : 'https://maps.apple.com/?daddr=' + encodeURIComponent(dest) + '&dirflg=' + mode.apple;
-        return { google: google, apple: apple };
-    }
-
-    function openRouteWith(d, mode) {
-        try { localStorage.setItem(TRAVEL_KEY, mode.key); } catch (e) { /* 覚えられなくても道案内はできる */ }
-        var u = routeUrls(d, mode);
-        if (!isIPhone()) {
-            openOutside(u.google);
-            return;
-        }
-        showDialog('どの地図で道案内をしますか？', mode.label.replace(/^\S+\s/, '') + 'の道案内を、べつの地図アプリで開きます。', [
-            { label: 'Googleマップ', kind: 'primary', onClick: function () { openOutside(u.google); } },
-            { label: 'Appleマップ', kind: 'primary', onClick: function () { openOutside(u.apple); } },
-            { label: 'やめる', kind: 'secondary' }
-        ]);
-    }
-
-    // 「この場所へ行く」：まず行き方をえらぶ。前にえらんだ行き方を目立たせる
-    function openRoute(d) {
-        var last = lastTravelMode();
-        var buttons = TRAVEL_MODES.map(function (m) {
-            return {
-                label: m.label + (m.key === last ? '（前と同じ）' : ''),
-                kind: m.key === last ? 'primary' : 'secondary',
-                onClick: function () { openRouteWith(d, m); }
-            };
-        });
-        buttons.push({ label: 'やめる', kind: 'secondary' });
-        showDialog('どうやって行きますか？',
-            'えらんだ行き方で、地図アプリの道案内を開きます。\n電車・バスの乗りかえや時刻は、地図アプリで見られます。', buttons);
-        // 前にえらんだ行き方に合わせておく
-        var i = TRAVEL_MODES.map(function (m) { return m.key; }).indexOf(last);
-        if (i !== -1) $('dialog-buttons').children[i].focus();
-    }
-
-    // ---------- 記録の一覧・さがす ----------
-    function matches(d, q) {
-        if (!q) return true;
-        var hay = [d.text == null ? '' : String(d.text), d.icon || '', iconName(d.icon)].join(' ').toLowerCase();
-        return hay.indexOf(q) !== -1;
-    }
-
-    function renderList() {
-        var q = $('search-input').value.trim().toLowerCase();
-        var all = usableRecords();
-        // ★お気に入りを上に。そのあとは、いまの場所から近い順（わからないときは新しい順）
-        var useDistance = here.status === 'on' && !!here.pos;
-        var items = all.map(function (d, i) { return { d: d, i: i, m: useDistance ? distanceMeters(here.pos, d) : 0 }; })
-            .filter(function (x) { return matches(x.d, q); })
-            .sort(function (a, b) {
-                if (!!a.d.isFav !== !!b.d.isFav) return a.d.isFav ? -1 : 1;
-                if (useDistance && a.m !== b.m) return a.m - b.m;
-                return b.i - a.i;
-            });
-        $('list-order').textContent = useDistance
-            ? '★お気に入りが上。そのあとは、いまの場所から近い順です。'
-            : '★お気に入りが上。そのあとは、新しい順です。位置情報をオンにすると、近い順になります。';
-        $('list-order').hidden = all.length === 0;
-        var ul = $('list-items');
-        ul.textContent = '';
-
-        if (all.length === 0) {
-            $('list-count').textContent = '';
-            var e1 = document.createElement('li');
-            e1.className = 'list-empty';
-            e1.textContent = 'まだ記録がありません。\n地図の画面で「いまの場所を記録する」をおしてください。';
-            e1.style.whiteSpace = 'pre-line';
-            ul.appendChild(e1);
-            return;
-        }
-        if (items.length === 0) {
-            $('list-count').textContent = '見つかりませんでした';
-            var e2 = document.createElement('li');
-            e2.className = 'list-empty';
-            e2.textContent = '「' + $('search-input').value.trim() + '」の記録は見つかりませんでした。\nちがう言葉でさがしてください。\n記録にない場所は、上の「住所・駅名で地図をさがす」でさがせます。';
-            e2.style.whiteSpace = 'pre-line';
-            ul.appendChild(e2);
-            return;
-        }
-        $('list-count').textContent = q ? items.length + '件 見つかりました' : '全部で ' + items.length + '件';
-
-        items.forEach(function (x) {
-            var d = x.d;
-            var li = document.createElement('li');
-            var b = document.createElement('button');
-            b.type = 'button';
-            b.className = 'list-item';
-
-            var ic = document.createElement('span');
-            ic.className = 'list-item-icon';
-            ic.setAttribute('aria-hidden', 'true');
-            if (d.media && d.type === 'image') {
-                var img = document.createElement('img');
-                img.src = d.media;
-                img.alt = '';
-                ic.appendChild(img);
-            } else {
-                ic.textContent = d.icon || '📍';
-            }
-
-            var tx = document.createElement('span');
-            tx.className = 'list-item-text';
-            var memo = document.createElement('span');
-            memo.className = 'list-item-memo';
-            memo.textContent = memoOf(d);
-            var sub = document.createElement('span');
-            sub.className = 'list-item-sub';
-            var parts = [];
-            if (d.isFav) parts.push('★ お気に入り');
-            parts.push(iconName(d.icon));
-            var st = Fresh.status(d);
-            if (st !== 'ok') parts.unshift(st === 'stale' ? '⏰ 終わったかも？' : '✖ もうない');
-            var c = Fresh.createdAt(d);
-            if (c !== null) parts.push(Fresh.ago(c) + 'に記録');
-            sub.textContent = parts.join('　');
-            tx.appendChild(memo);
-            if (useDistance) {
-                var dist = document.createElement('span');
-                dist.className = 'list-item-distance';
-                dist.textContent = distanceText(x.m);
-                tx.appendChild(dist);
-            }
-            tx.appendChild(sub);
-
-            var go = document.createElement('span');
-            go.className = 'list-item-go';
-            go.textContent = '地図で見る';
-
-            b.appendChild(ic);
-            b.appendChild(tx);
-            b.appendChild(go);
-            b.addEventListener('click', function () { goTo(d.id); });
-            li.appendChild(b);
-            ul.appendChild(li);
-        });
-    }
-
-    function goTo(id) {
-        var d = findRecord(id);
-        if (!d) return;
-        closeSheet($('list-sheet'));
-        map.setView([d.lat, d.lng], 18, { animate: false });
-        showCard(id);
-        // 下のカードにかくれないように、しるしを少し上に見せる
-        var h = $('point-card').offsetHeight;
-        map.panBy([0, Math.round(h / 2)], { animate: false });
-    }
-
-    function openList() {
-        renderList();
-        renderBackupInfo();
-        renderInstall();
-        openSheet($('list-sheet'));
-    }
-    $('open-list').addEventListener('click', openList);
-    $('list-close').addEventListener('click', function () { closeSheet($('list-sheet')); });
-    $('search-input').addEventListener('input', renderList);
-
-    // ---------- 分けたファイル（js/screens/）にわたす名前 ----------
-    // 名前は呼ばれたときに読むので、あとで中身が変わっても、いつも今の値がわたる
-    var Address, ADDRESS_DOWN, openPlace, History, hideFound, sharePlace, renderBackupInfo, renderInstall, closeVoice;
-    var app = {};
-    Object.defineProperties(app, {
-        $: { get: function () { return $; } },
-        ADDRESS_DOWN: { get: function () { return ADDRESS_DOWN; } },
-        Address: { get: function () { return Address; } },
-        Backup: { get: function () { return Backup; } },
-        History: { get: function () { return History; } },
-        ICON_NAMES: { get: function () { return ICON_NAMES; } },
-        Store: { get: function () { return Store; } },
-        closeSheet: { get: function () { return closeSheet; } },
-        distanceMeters: { get: function () { return distanceMeters; } },
-        distanceText: { get: function () { return distanceText; } },
-        drawMarkers: { get: function () { return drawMarkers; } },
-        editor: { get: function () { return editor; } },
-        editorState: { get: function () { return editorState; } },
-        explainLocationThen: { get: function () { return explainLocationThen; } },
-        findCurrentPlace: { get: function () { return findCurrentPlace; } },
-        findRecord: { get: function () { return findRecord; } },
-        here: { get: function () { return here; } },
-        hideCard: { get: function () { return hideCard; } },
-        iconName: { get: function () { return iconName; } },
-        icons: { get: function () { return icons; }, set: function (v) { icons = v; } },
-        isIPhone: { get: function () { return isIPhone; } },
-        map: { get: function () { return map; } },
-        memoOf: { get: function () { return memoOf; } },
-        openEditorNew: { get: function () { return openEditorNew; } },
-        openList: { get: function () { return openList; } },
-        openPlace: { get: function () { return openPlace; } },
-        openRoute: { get: function () { return openRoute; } },
-        openSheet: { get: function () { return openSheet; } },
-        records: { get: function () { return records; }, set: function (v) { records = v; } },
-        renderList: { get: function () { return renderList; } },
-        selectedId: { get: function () { return selectedId; } },
-        showDialog: { get: function () { return showDialog; } },
-        showMessage: { get: function () { return showMessage; } },
-        showToast: { get: function () { return showToast; } },
-        usableRecords: { get: function () { return usableRecords; } }
-    });
-
+    // ---------- 道案内（ほかの地図アプリにまかせる）（js/screens/route.js） ----------
+    var routeScreen = window.GenbaScreens.route(app);
+    isIPhone = routeScreen.isIPhone;
+    openRoute = routeScreen.openRoute;
+    // ---------- 記録の一覧・さがす（js/screens/list.js） ----------
+    var listScreen = window.GenbaScreens.list(app);
+    renderList = listScreen.renderList;
+    openList = listScreen.openList;
     // ---------- 住所・駅名でさがす（js/screens/place.js） ----------
     var placeScreen = window.GenbaScreens.place(app);
     Address = placeScreen.Address;

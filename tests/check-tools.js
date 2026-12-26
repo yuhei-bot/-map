@@ -134,7 +134,7 @@ const closeDialog = page => page.click('#dialog-buttons button >> nth=-1');
     await importFile(n.page, 'genba-map-kiroku-20261208.json', exported);
     check('[2] 新しいスマホでは「読み込みますか？」だけ', (await dialogTitle(n.page)) === '記録を読み込みますか？' && (await dialogText(n.page)).includes('2件'));
     await n.page.click('#dialog-buttons >> text=読み込む');
-    check('[2] 読み込むと「読み込みました」と出る', await waitDialogTitle(n.page, '読み込みました'));
+    check('[2] 読み込むと「読み込みました」と出る', await waitDialogTitle(n.page, '読み込みました'), n.errors.join(' / '));
     check('[2] 読み込むと、記録と写真がもどる', JSON.stringify(await storedWithPhotos(n.page)) === JSON.stringify(SAMPLE));
     await closeDialog(n.page);
     check('[2] 一覧にも出る', (await n.page.textContent('#list-count')) === '全部で 2件');

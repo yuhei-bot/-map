@@ -1,0 +1,11 @@
+{
+  "name": "genba-map",
+  "private": true,
+  "description": "現場マップ：住所のない場所を、自分だけの地図に残すスマホ向けの試作アプリ",
+  "scripts": {
+    "test": "node tests/run-all.js"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}

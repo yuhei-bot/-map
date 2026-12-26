@@ -239,5 +239,6 @@ async function drag(page, dx, dy) {
   }
 
   await browser.close();
-  summary();
-})();
+  // NG が1つでもあれば、失敗として終わる（GitHub での自動テストで気づけるように）
+  process.exit(summary() ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(2); });

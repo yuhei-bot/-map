@@ -113,7 +113,6 @@
         showMessage: { get: function () { return showMessage; } },
         showToast: { get: function () { return showToast; } },
         usableRecords: { get: function () { return usableRecords; } },
-        icons: { get: function () { return icons; } },
         renderUntil: { get: function () { return renderUntil; } },
         PHOTO_MAX_SIZE: { get: function () { return PHOTO_MAX_SIZE; } },
         recordButton: { get: function () { return recordButton; } },

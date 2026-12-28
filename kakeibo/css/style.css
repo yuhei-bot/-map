@@ -88,13 +88,24 @@ main > *, section > * { min-width: 0; }
 .track { height: 14px; background: #e5e7eb; border-radius: 7px; overflow: hidden; }
 .fill { height: 100%; min-width: 3px; background: var(--main); border-radius: 7px; }
 .over .fill { background: var(--danger); }
-.over .strong { color: var(--danger); }
+.over .strong, .over .rest { color: var(--danger); }
 .pairs { border-top: 1px solid var(--border); padding-top: 8px; }
 .pairs div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; }
 .pairs dd { font-weight: 700; }
 .empty { padding: 20px 16px; text-align: center; background: var(--soft); border-radius: 14px; }
 
 #first-tip { display: grid; gap: 10px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
+
+/* カレンダー：1ますの中に、日にちと使った金額 */
+.week, .calendar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.week { margin: 8px 0 4px; font-size: 15px; font-weight: 700; text-align: center; }
+.calendar .btn { min-width: 0; min-height: 56px; padding: 2px 0; border-width: 1px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; font-size: 16px; white-space: nowrap; }
+.calendar .used { font-size: 13px; letter-spacing: -0.05em; font-variant-numeric: tabular-nums; }
+.calendar .btn.now { border: 3px solid var(--main); padding: 0; }
+.calendar .btn[aria-pressed="true"] { background: var(--main); color: #fff; }
+#day-box { margin-top: 12px; }
+#day-items .item:last-child { margin-bottom: 0; }
+#open-limits { margin-top: 14px; }
 
 .breakdown { list-style: none; display: grid; gap: 12px; margin-top: 8px; }
 .breakdown .row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; font-weight: 700; }
@@ -113,10 +124,14 @@ main > *, section > * { min-width: 0; }
 
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .amount { text-align: right; font-size: 38px; font-weight: 800; line-height: 1.25; font-variant-numeric: tabular-nums; border-bottom: 3px solid var(--main); }
-.keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.amount { display: flex; align-items: baseline; justify-content: flex-end; gap: 8px; white-space: nowrap; }
+.formula { flex: 1; min-width: 0; overflow: hidden; text-align: right; font-size: 16px; font-weight: 700; color: var(--text-sub); }
+.keypad { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .keypad .btn { min-height: 56px; font-size: 24px; background: var(--soft); }
 .keypad .btn:active { background: #d1d5db; }
-.keypad .btn.word { font-size: 17px; }
+.keypad .btn { padding: 4px 0; }
+.keypad .btn.word { font-size: 16px; line-height: 1.25; }
+.keypad .btn.plus { grid-column: 4; grid-row: 3 / span 2; font-size: 20px; background: var(--main-soft); border-color: var(--main); }
 .cats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .cats .btn { word-break: keep-all; min-height: 68px; padding: 2px 4px; font-size: 16px; line-height: 1.2; letter-spacing: -0.01em; }
 .cats .icon { display: block; font-size: 24px; line-height: 1.2; }
@@ -146,6 +161,7 @@ dialog::backdrop { background: #374151; }
 
 @media (max-width: 350px) {
     main { padding-left: 12px; padding-right: 12px; }
+    .week, .calendar { margin-left: -11px; margin-right: -11px; gap: 1px; } /* 1ますを44px以上にする */
     .full .bar { padding-left: 12px; padding-right: 12px; gap: 6px; }
     .full .bar .two { gap: 6px; }
     .full .bar .btn { font-size: 16px; padding: 6px 0; }

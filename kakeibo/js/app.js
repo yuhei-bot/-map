@@ -12,6 +12,8 @@
     var original = '';     // 開いたときの中身（書きかけかどうかを見分ける）
     var leaving = false;   // 確認がすんだので、そのまま戻ってよい
     var closeDialog = null;
+    var day = '';          // カレンダーでえらんでいる日
+    var calc = { parts: [], cur: 0 }; // 足し算：もう足した金額と、いま打っている金額
 
     function yen(n) { return (n < 0 ? '−' : '') + Math.abs(n).toLocaleString('ja-JP') + '円'; }
     function daysAgo(n) { var d = new Date(); d.setDate(d.getDate() - n); return Store.dateText(d); }
@@ -144,6 +146,8 @@
         $('balance-label').textContent = income >= spent ? 'のこったお金' : '足りないお金';
         $('balance').textContent = yen(Math.abs(income - spent));
 
+        renderCalendar(items);
+        renderLimits(outs, month === thisMonth);
         $('empty').hidden = items.length > 0;
         // iPhone は、ホーム画面に置く前と後で記録の置き場所が分かれるので、まだ何も書いていないうちに知らせる
         var installed = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
@@ -185,28 +189,94 @@
     $('backup-now').onclick = exportAll;
     $('backup-later').onclick = function () { Store.snooze(daysAgo(-7)); renderHome(); };
 
+    // ますが小さいので、1万円からは「1.2万」のように短くする（読み上げと、下に出る中身は正しい金額）
+    function shortYen(n) {
+        if (n < 10000) return n.toLocaleString('ja-JP');
+        var man = Math.floor(n / 1000) / 10;
+        return (man < 100 ? man : Math.floor(man)) + '万';
+    }
+    function renderCalendar(items) {
+        if (day.slice(0, 7) !== month) day = '';
+        var y = Number(month.slice(0, 4)), m = Number(month.slice(5));
+        var cells = [], count = new Date(y, m, 0).getDate(), today = daysAgo(0);
+        for (var d = 1; d <= count; d++) cells.push(cell(month + '-' + String(d).padStart(2, '0'), d));
+        cells[0].style.gridColumnStart = new Date(y, m - 1, 1).getDay() + 1;
+        $('calendar').replaceChildren.apply($('calendar'), cells);
+        renderDay(items);
+
+        function cell(date, n) {
+            var list = items.filter(function (x) { return x.date === date; });
+            var used = sum(list.filter(function (x) { return x.kind === 'out'; }));
+            var got = sum(list.filter(function (x) { return x.kind === 'in'; }));
+            var b = el('button', 'btn' + (date === today ? ' now' : ''));
+            b.type = 'button';
+            b.append(el('span', '', n + (got ? '＋' : '')));
+            if (used) b.append(el('span', 'used', shortYen(used)));
+            b.setAttribute('aria-label', dayName(date) + (date === today ? ' 今日' : '') + (used ? ' 使った ' + yen(used) : '') + (got ? ' 入った ' + yen(got) : ''));
+            press(b, date === day);
+            b.onclick = function () {
+                day = day === date ? '' : date;
+                cells.forEach(function (c) { press(c, c === b && !!day); });
+                renderDay(items);
+                if (day) $('day-box').scrollIntoView({ block: 'nearest' });
+            };
+            return b;
+        }
+    }
+    function renderDay(items) {
+        $('day-box').hidden = !day;
+        if (!day) return;
+        var list = items.filter(function (x) { return x.date === day; });
+        $('day-title').textContent = dayName(day);
+        $('day-empty').hidden = list.length > 0;
+        $('day-items').replaceChildren.apply($('day-items'), list.map(itemButton));
+    }
+    $('day-add').onclick = function () {
+        prepareEntry(null, day);
+        open('entry');
+    };
+
+    // 種類ごとに決めた金額と、あといくら使えるか。決めた金額は「今の」ものなので、今月だけに出す
+    function renderLimits(outs, isNow) {
+        var list = isNow ? Store.cats('out').filter(function (c) { return c.budget && !c.off; }) : [];
+        $('limits').hidden = !list.length;
+        $('limit-list').replaceChildren.apply($('limit-list'), list.map(function (c) {
+            var used = sum(outs.filter(function (x) { return x.cat === c.id; })), rest = c.budget - used;
+            var li = barRow(c, rest < 0 ? yen(-rest) + ' 使いすぎ' : 'あと ' + yen(rest), '', Math.min(100, used / c.budget * 100));
+            if (rest < 0) li.className = 'over';
+            li.append(el('p', 'sub', yen(c.budget) + 'のうち、' + yen(used) + '使いました'));
+            return li;
+        }));
+    }
+    $('open-limits').onclick = function () { notice(''); open('cats-view'); };
+
+    function barRow(c, main, extra, pct) {
+        var li = el('li'), row = el('div', 'row'), name = el('span'), value = el('span', 'rest', main);
+        name.append(icon(c.icon), ' ' + c.name);
+        if (extra) value.append(' ', el('span', 'pct', extra));
+        row.append(name, value);
+        var track = el('div', 'track'), fill = el('div', 'fill');
+        track.setAttribute('aria-hidden', 'true');
+        fill.style.width = pct + '%';
+        if (!pct) fill.style.minWidth = '0';
+        track.append(fill);
+        li.append(row, track);
+        return li;
+    }
+
     function renderBreakdown(outs, total) {
         var rows = Store.cats('out').map(function (c) {
             return { cat: c, amount: sum(outs.filter(function (x) { return Store.category('out', x.cat) === c; })) };
         }).filter(function (r) { return r.amount > 0; }).sort(function (a, b) { return b.amount - a.amount; });
         $('breakdown-list').replaceChildren.apply($('breakdown-list'), rows.map(function (r) {
-            var li = el('li'), row = el('div', 'row'), name = el('span'), value = el('span', '', yen(r.amount) + ' ');
             var pct = r.amount / total * 100;
-            name.append(icon(r.cat.icon), ' ' + r.cat.name);
-            value.append(el('span', 'pct', pct < 1 ? '1%より少ない' : Math.round(pct) + '%'));
-            row.append(name, value);
-            var track = el('div', 'track'), fill = el('div', 'fill');
-            track.setAttribute('aria-hidden', 'true');
-            fill.style.width = pct + '%';
-            track.append(fill);
-            li.append(row, track);
-            return li;
+            return barRow(r.cat, yen(r.amount), pct < 1 ? '1%より少ない' : Math.round(pct) + '%', pct);
         }));
     }
 
     function isAuto(x) { return x.id.indexOf('r-') === 0; }
     function renderDays(items) {
-        var box = document.createDocumentFragment(), day = '';
+        var box = document.createDocumentFragment(), day = ''; // この中の day は、見出しを出した日
         items.sort(function (a, b) { return a.date !== b.date ? (a.date < b.date ? 1 : -1) : b.createdAt - a.createdAt; });
         items.forEach(function (x) {
             if (x.date !== day) {
@@ -217,16 +287,19 @@
                 if (used) h.append(el('span', '', '使った ' + yen(used)));
                 box.append(h);
             }
-            var c = Store.category(x.kind, x.cat);
-            var b = el('button', 'btn item'), what = el('span', 'what', c.name);
-            b.type = 'button';
-            if (x.memo) what.append(el('span', 'memo', x.memo));
-            if (isAuto(x)) what.append(el('span', 'memo', '毎月の自動記録'));
-            b.append(icon(c.icon), what, el('span', 'yen ' + x.kind, (x.kind === 'in' ? '入った ' : '') + yen(x.amount)));
-            b.onclick = function () { prepareEntry(x); open('entry'); };
-            box.append(b);
+            box.append(itemButton(x));
         });
         $('days').replaceChildren(box);
+    }
+    function itemButton(x) {
+        var c = Store.category(x.kind, x.cat);
+        var b = el('button', 'btn item'), what = el('span', 'what', c.name);
+        b.type = 'button';
+        if (x.memo) what.append(el('span', 'memo', x.memo));
+        if (isAuto(x)) what.append(el('span', 'memo', '毎月の自動記録'));
+        b.append(icon(c.icon), what, el('span', 'yen ' + x.kind, (x.kind === 'in' ? '入った ' : '') + yen(x.amount)));
+        b.onclick = function () { prepareEntry(x); open('entry'); };
+        return b;
     }
 
     $('prev-month').onclick = function () { notice(''); month = shiftMonth(month, -1); renderHome(); };
@@ -236,11 +309,12 @@
     $('open-tip').onclick = function () { open('settings'); $('install-tip').scrollIntoView(); };
 
     // ---------- 記録する画面 ----------
-    function prepareEntry(item) {
+    function prepareEntry(item, date) {
         notice('');
         draft = item
             ? { id: item.id, kind: item.kind, amount: item.amount, cat: item.cat, date: item.date, memo: item.memo }
-            : { id: '', kind: 'out', amount: 0, cat: '', date: daysAgo(0), memo: '' };
+            : { id: '', kind: 'out', amount: 0, cat: '', date: date || daysAgo(0), memo: '' };
+        calc = { parts: [], cur: draft.amount };
         original = JSON.stringify(draft);
         $('monthly').checked = false;
         $('monthly-row').hidden = !!item;
@@ -260,7 +334,7 @@
 
     function renderEntry() {
         document.querySelectorAll('[data-kind]').forEach(function (b) { press(b, b.dataset.kind === draft.kind); });
-        $('amount').textContent = yen(draft.amount);
+        renderAmount();
         $('cat-title').textContent = draft.kind === 'out' ? '何に使った？' : 'どんなお金？';
         $('cats').replaceChildren.apply($('cats'), Store.cats(draft.kind).filter(function (c) { return !c.off || c.id === draft.cat; }).map(function (c) {
             var b = el('button', 'btn choice');
@@ -285,16 +359,35 @@
 
     function key(k) {
         error('amount', '');
-        if (k === 'back') draft.amount = Math.floor(draft.amount / 10);
-        else {
-            var n = Number(String(draft.amount) + k);
-            if (n > Store.MAX) error('amount', yen(Store.MAX) + 'より大きい金額は入れられません。');
-            else draft.amount = n;
+        if (k === 'back') {
+            if (calc.cur || !calc.parts.length) calc.cur = Math.floor(calc.cur / 10);
+            else calc.cur = calc.parts.pop(); // 「足す」を取り消す
+        } else if (k === 'clear') calc = { parts: [], cur: 0 };
+        else if (k === 'plus') {
+            if (calc.cur) { calc.parts.push(calc.cur); calc.cur = 0; }
+            else if (!calc.parts.length) error('amount', '先に金額を入れてから、「足す」をおしてください。');
+        } else {
+            var n = Number(String(calc.cur) + k);
+            if (total() - calc.cur + n > Store.MAX) error('amount', yen(Store.MAX) + 'より大きい金額は入れられません。');
+            else calc.cur = n;
         }
-        $('amount').textContent = yen(draft.amount);
+        draft.amount = total();
+        renderAmount();
     }
-    ['1', '2', '3', '4', '5', '6', '7', '8', '9', '00', '0', 'back'].forEach(function (k) {
-        var b = el('button', 'btn' + (k === 'back' ? ' word' : ''), k === 'back' ? '1つ消す' : k);
+    function total() { return calc.parts.reduce(function (t, n) { return t + n; }, calc.cur); }
+    // 金額の左に、足している途中の式を出す（行を増やすと、おす場所がずれてしまうため）
+    function renderAmount() {
+        var list = calc.parts.concat(calc.cur || []).map(function (n) { return n.toLocaleString('ja-JP'); });
+        var shown = list.length > 2 ? ['…'].concat(list.slice(-1)) : list;
+        $('formula').textContent = calc.parts.length ? shown.join('＋') + (calc.cur ? '＝' : '＋') : '';
+        $('amount').textContent = yen(draft.amount);
+        // 入りきらない式は、途中で切れると別の金額に見えるので、言葉にかえる
+        if ($('formula').scrollWidth > $('formula').clientWidth) $('formula').textContent = '足し算中';
+    }
+    var WORDS = { back: ['1つ', '消す'], clear: ['全部', '消す'], plus: ['＋', '足す'] };
+    ['1', '2', '3', 'back', '4', '5', '6', 'clear', '7', '8', '9', 'plus', '00', '0', '000'].forEach(function (k) {
+        var w = WORDS[k], b = el('button', 'btn' + (w ? ' word ' + k : ''), w ? w[0] : k);
+        if (w) b.append(el('br'), w[1]);
         b.type = 'button';
         b.onclick = function () { key(k); };
         $('keypad').append(b);
@@ -303,6 +396,7 @@
     document.addEventListener('keydown', function (e) {
         if (current !== 'entry' || closeDialog || e.target.tagName === 'INPUT' || e.ctrlKey || e.metaKey || e.altKey) return;
         if (/^[0-9]$/.test(e.key)) key(e.key);
+        else if (e.key === '+') key('plus');
         else if (e.key === 'Backspace') { e.preventDefault(); key('back'); }
     });
 
@@ -354,6 +448,7 @@
         function fill() {
             prepareEntry(null);
             Object.assign(draft, { kind: was.kind, amount: was.amount, cat: was.cat, memo: was.memo });
+            calc.cur = was.amount;
             $('memo').value = draft.memo;
             renderEntry();
             $('entry-title').focus({ preventScroll: true });
@@ -384,11 +479,16 @@
         var d = Store.lastExport();
         $('last-export').textContent = Store.validDate(d) ? '最後に書き出した日：' + d.slice(0, 4) + '年' + dayName(d) : 'まだ一度も書き出していません。';
     }
+    var YEN_ERROR = '金額は、1から' + Store.MAX.toLocaleString('ja-JP') + 'までの数字だけで入れてください。';
+    // 全角や「円」「,」が入っていても読む。空なら null、読めなければ NaN
+    function readYen(id) {
+        var text = $(id).value.normalize('NFKC').replace(/[,、\s円¥]/g, '');
+        return text === '' ? null : /^\d+$/.test(text) ? Number(text) : NaN;
+    }
     $('save-budget').onclick = function () {
-        var text = $('budget').value.normalize('NFKC').replace(/[,、\s円¥]/g, '');
-        var n = text === '' ? null : /^\d+$/.test(text) ? Number(text) : NaN;
+        var n = readYen('budget');
         if (n !== null && !Store.validAmount(n)) {
-            $('budget-message').textContent = '1から' + Store.MAX.toLocaleString('ja-JP') + 'までの数字だけを入れてください。';
+            $('budget-message').textContent = YEN_ERROR;
             $('budget').focus();
             return;
         }
@@ -427,7 +527,7 @@
             $('cat-list-' + kind).replaceChildren.apply($('cat-list-' + kind), Store.cats(kind).filter(function (c) { return c.id !== 'other'; }).map(function (c) {
                 var b = el('button', 'btn item' + (c.off ? ' off' : ''));
                 b.type = 'button';
-                b.append(icon(c.icon), el('span', 'what', c.name), el('span', 'sub', c.off ? '使っていない' : '変える'));
+                b.append(icon(c.icon), el('span', 'what', c.name), el('span', 'sub', c.off ? '使っていない' : c.budget ? yen(c.budget) + 'まで' : '変える'));
                 b.onclick = function () { openCatForm(kind, c); };
                 return b;
             }));
@@ -438,6 +538,8 @@
         editing = { kind: kind, id: c ? c.id : '', icon: c ? c.icon : '⭐', off: !!c && c.off };
         $('cat-form-title').textContent = c ? '種類を変える' : (kind === 'out' ? '使ったお金' : '入ったお金') + 'の種類を足す';
         $('cat-name').value = c ? c.name : '';
+        $('cat-budget-row').hidden = kind !== 'out';
+        $('cat-budget').value = c && c.budget ? c.budget.toLocaleString('ja-JP') : '';
         $('cat-off').hidden = !c;
         $('cat-off').textContent = editing.off ? 'また使う' : 'この種類を使わない';
         catError('');
@@ -458,8 +560,10 @@
     function saveCat(off) {
         var name = $('cat-name').value.trim();
         if (!name) { catError('名前を入れてください。'); $('cat-name').focus(); return; }
+        var limit = editing.kind === 'out' ? readYen('cat-budget') : null;
+        if (limit !== null && !Store.validAmount(limit)) { catError(YEN_ERROR); $('cat-budget').focus(); return; }
         try {
-            if (!Store.saveCat(editing.kind, { id: editing.id, name: name, icon: editing.icon, off: off })) {
+            if (!Store.saveCat(editing.kind, { id: editing.id, name: name, icon: editing.icon, off: off, budget: limit })) {
                 catError('同じ名前の種類が、もうあります。ちがう名前にしてください。');
                 return;
             }
@@ -470,7 +574,10 @@
     $('cat-save').onclick = function () { saveCat(editing.off); };
     $('cat-off').onclick = function () { saveCat(!editing.off); };
     $('cat-cancel').onclick = function () { $('cat-form').close(); };
-    $('cat-name').addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing) this.blur(); });
+    ['cat-name', 'cat-budget'].forEach(function (id) {
+        $(id).addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing) this.blur(); });
+        $(id).addEventListener('input', function () { catError(''); });
+    });
     document.querySelectorAll('[data-add-cat]').forEach(function (b) { b.onclick = function () { openCatForm(b.dataset.addCat, null); }; });
 
     // スマホでは「どこに残すか」をえらべる共有の画面を使い、なければダウンロードする

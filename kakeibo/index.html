@@ -54,9 +54,26 @@
                 <button type="button" id="open-tip" class="btn wide">置き方を見る</button>
             </div>
         </section>
+        <section id="calendar-box">
+            <h2>カレンダー</h2>
+            <p class="sub">日にちをおすと、その日の中身が見られます。「＋」は、お金が入った日です。</p>
+            <div class="week" aria-hidden="true"><span>日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span>土</span></div>
+            <div id="calendar" class="calendar"></div>
+            <div id="day-box" class="card" hidden>
+                <h3 id="day-title" tabindex="-1"></h3>
+                <p id="day-empty">この日の記録は、ありません。</p>
+                <div id="day-items"></div>
+                <button type="button" id="day-add" class="btn wide">この日の記録をする</button>
+            </div>
+        </section>
+        <section id="limits" hidden>
+            <h2>種類ごとの、あと使えるお金</h2>
+            <ul id="limit-list" class="breakdown"></ul>
+        </section>
         <section id="breakdown" hidden>
             <h2>何に使った？</h2>
             <ul id="breakdown-list" class="breakdown"></ul>
+            <button type="button" id="open-limits" class="btn wide">種類ごとに、使っていい金額を決める</button>
         </section>
         <section id="history" hidden>
             <h2>記録の一覧</h2>
@@ -78,9 +95,9 @@
         <button type="button" class="btn back">もどる</button>
     </header>
     <main>
-        <p id="amount" class="amount" role="status" aria-label="金額"></p>
-        <p id="amount-error" class="error" role="alert" hidden></p>
+        <p class="amount" role="status"><span id="formula" class="formula"></span><span id="amount"></span></p>
         <div id="keypad" class="keypad" role="group" aria-label="金額を入れるボタン"></div>
+        <p id="amount-error" class="error" role="alert" hidden></p>
         <h2 id="cat-title"></h2>
         <p id="cat-error" class="error" role="alert" hidden></p>
         <div id="cats" class="cats" role="group" aria-labelledby="cat-title"></div>
@@ -130,7 +147,7 @@
         </section>
         <section class="card">
             <h2>種類（食べもの など）</h2>
-            <p>自分に合う種類を足したり、名前を変えたりできます。</p>
+            <p>自分に合う種類を足したり、名前を変えたりできます。種類ごとに、1か月に使っていい金額も決められます。</p>
             <button type="button" id="open-cats" class="btn wide">種類を足す・変える</button>
         </section>
         <section class="card">
@@ -159,7 +176,7 @@
         <button type="button" class="btn back">もどる</button>
     </header>
     <main>
-        <p>おすと、名前や絵を変えられます。前の記録は消えません。</p>
+        <p>おすと、名前や絵、1か月に使っていい金額を変えられます。前の記録は消えません。</p>
         <h2>使ったお金の種類</h2>
         <div id="cat-list-out"></div>
         <button type="button" class="btn wide" data-add-cat="out">＋ 使ったお金の種類を足す</button>
@@ -173,6 +190,9 @@
     <h2 id="cat-form-title"></h2>
     <label class="field">名前（8文字まで）
         <input type="text" id="cat-name" maxlength="8" autocomplete="off" enterkeyhint="done">
+    </label>
+    <label class="field" id="cat-budget-row">1か月に使っていい金額（決めなくてもいい）
+        <input type="text" id="cat-budget" inputmode="numeric" autocomplete="off" enterkeyhint="done">
     </label>
     <p id="cat-form-error" class="error" role="alert" hidden></p>
     <p class="strong">絵</p>

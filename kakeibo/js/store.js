@@ -21,7 +21,7 @@
     var NAME_MAX = 8;
     var cats = cleanCats(null); // いま使っている種類。read() のたびに新しくする
 
-    // 種類の名前・絵・使うかどうか。足りないものは、はじめの種類でおぎなう
+    // 種類の名前・絵・使うかどうか・1か月に使っていい金額（使ったお金の種類だけ）。足りないものは、はじめの種類でおぎなう
     function cleanCats(raw) {
         var result = {};
         ['out', 'in'].forEach(function (kind) {
@@ -33,11 +33,11 @@
                 seen['_' + c.id] = true;
                 return {
                     id: c.id, name: c.name.trim().slice(0, NAME_MAX), icon: typeof c.icon === 'string' && c.icon ? c.icon.slice(0, 8) : '⭐',
-                    off: c.off === true, updatedAt: Number.isFinite(c.updatedAt) ? c.updatedAt : 0
+                    off: c.off === true, budget: kind === 'out' && validAmount(c.budget) ? c.budget : null, updatedAt: Number.isFinite(c.updatedAt) ? c.updatedAt : 0
                 };
             }).filter(Boolean);
             DEFAULTS[kind].forEach(function (d) {
-                if (!seen['_' + d[0]]) ok.push({ id: d[0], name: d[1], icon: d[2], off: false, updatedAt: 0 });
+                if (!seen['_' + d[0]]) ok.push({ id: d[0], name: d[1], icon: d[2], off: false, budget: null, updatedAt: 0 });
             });
             result[kind] = ok;
         });
@@ -191,7 +191,7 @@
         saveCat: function (kind, c) {
             var data = read(), list = data.cats[kind];
             if (list.some(function (x) { return x.id !== c.id && x.name === c.name; })) return false;
-            var next = { id: c.id || newId(), name: c.name, icon: c.icon, off: !!c.off, updatedAt: Date.now() };
+            var next = { id: c.id || newId(), name: c.name, icon: c.icon, off: !!c.off, budget: c.budget || null, updatedAt: Date.now() };
             var i = list.findIndex(function (x) { return x.id === c.id; });
             if (i >= 0) list[i] = next; else list.splice(list.length - 1, 0, next);
             data.cats = cleanCats(data.cats);

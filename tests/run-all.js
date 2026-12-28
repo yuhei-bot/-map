@@ -13,7 +13,8 @@ const FILES = [
   'check-voice.js',
   'check-place.js',
   'check-fresh.js',
-  'check-photos.js'
+  'check-photos.js',
+  'check-kakeibo.js'
 ];
 
 const failed = [];

@@ -46,6 +46,8 @@ main > *, section > * { min-width: 0; }
     border-top: 1px solid var(--border);
 }
 #home { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
+#home .foot { display: flex; gap: 10px; }
+#open-receipt { flex: none; min-height: 60px; white-space: nowrap; }
 #home main { flex: 1; align-content: start; }
 
 /* 記録する画面は、保存ボタンをいつも下に出しておく */
@@ -157,7 +159,8 @@ input[type="text"], input[type="date"] {
 dialog { width: min(92vw, 420px); padding: 20px; color: var(--text); background: var(--bg); border: 3px solid var(--text); border-radius: 14px; }
 dialog[open] { display: grid; gap: 14px; }
 dialog::backdrop { background: #374151; }
-#dialog-body { white-space: pre-line; }
+#dialog-body, #receipt-body { white-space: pre-line; }
+#receipt-off { display: grid; gap: 10px; }
 
 @media (max-width: 350px) {
     main { padding-left: 12px; padding-right: 12px; }

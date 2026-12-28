@@ -59,12 +59,13 @@ async function measure(page, label) {
     for (let i = 0; i < front.length; i++) for (let j = i + 1; j < front.length; j++) {
       const a = front[i].getBoundingClientRect(), c = front[j].getBoundingClientRect();
       // 下に固定したボタン（保存する など）の下を、中身がスクロールで通るのは重なりではない
-      const inFooter = el => !!el.closest('.sheet-footer');
+      const inFooter = el => !!el.closest('.sheet-footer, .foot, .bar'); // .foot と .bar は家計簿の上下に固定した部分
       if (inFooter(front[i]) !== inFooter(front[j]) && front[i].closest('.sheet') === front[j].closest('.sheet')) continue;
       if (a.left < c.right - 1 && c.left < a.right - 1 && a.top < c.bottom - 1 && c.top < a.bottom - 1) overlaps.push(front[i].textContent.trim().slice(0, 8) + '×' + front[j].textContent.trim().slice(0, 8));
     }
-    const main = document.getElementById('record-here').getBoundingClientRect();
-    return { small, lowContrast, smallTargets, overflow, overlaps, mainH: main.height, hintPx: parseFloat(getComputedStyle(document.querySelector('.hint')).fontSize) };
+    // 家計簿（kakeibo/）には、この2つがない
+    const mainEl = document.getElementById('record-here'), hintEl = document.querySelector('.hint');
+    return { small, lowContrast, smallTargets, overflow, overlaps, mainH: mainEl ? mainEl.getBoundingClientRect().height : null, hintPx: hintEl ? parseFloat(getComputedStyle(hintEl).fontSize) : null };
   });
   check(`[${label}] 13px より小さい文字がない`, r.small.length === 0, r.small.join(' / '));
   check(`[${label}] 色の差 4.5倍以上`, r.lowContrast.length === 0, r.lowContrast.join(' / '));

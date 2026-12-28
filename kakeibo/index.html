@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>かんたん家計簿</title>
+<meta name="description" content="金額と、何に使ったかをえらぶだけの家計簿。記録はこのスマホの中だけに残ります。">
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<!-- 最初の画面：この月のまとめと、記録の一覧 -->
+<div id="home" class="view">
+    <header class="bar">
+        <h1>かんたん家計簿</h1>
+        <button type="button" id="open-settings" class="btn"><span aria-hidden="true">⚙️</span> 設定</button>
+    </header>
+    <main>
+        <p id="notice" class="notice" role="status" hidden></p>
+        <nav class="months" aria-label="月をえらぶ">
+            <button type="button" id="prev-month" class="btn">◀ 前の月</button>
+            <h2 id="month-title"></h2>
+            <button type="button" id="next-month" class="btn">次の月 ▶</button>
+        </nav>
+        <section class="card">
+            <p id="spent-label" class="label"></p>
+            <p id="spent" class="big"></p>
+            <p id="compare" hidden></p>
+            <div id="budget-box" hidden>
+                <div class="track" aria-hidden="true"><div id="budget-bar" class="fill"></div></div>
+                <p id="budget-text" class="strong"></p>
+            </div>
+            <dl id="income-box" class="pairs" hidden>
+                <div><dt>入ったお金</dt><dd id="income"></dd></div>
+                <div><dt id="balance-label"></dt><dd id="balance"></dd></div>
+            </dl>
+        </section>
+        <section id="backup-tip" class="card" hidden>
+            <p id="backup-text" class="strong"></p>
+            <div class="two">
+                <button type="button" id="backup-now" class="btn">書き出す</button>
+                <button type="button" id="backup-later" class="btn">あとで</button>
+            </div>
+        </section>
+        <section id="empty" class="empty">
+            <p class="strong">この月の記録は、まだありません。</p>
+            <p>下の「記録する」をおして、金額を入れてください。</p>
+            <div id="first-tip" hidden>
+                <p>スマホでは、使い始める前にホーム画面に置くのがおすすめです。</p>
+                <button type="button" id="open-tip" class="btn wide">置き方を見る</button>
+            </div>
+        </section>
+        <section id="calendar-box">
+            <h2>カレンダー</h2>
+            <p class="sub">日にちをおすと、その日の中身が見られます。「＋」は、お金が入った日です。</p>
+            <div class="week" aria-hidden="true"><span>日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span>土</span></div>
+            <div id="calendar" class="calendar"></div>
+            <div id="day-box" class="card" hidden>
+                <h3 id="day-title" tabindex="-1"></h3>
+                <p id="day-empty">この日の記録は、ありません。</p>
+                <div id="day-items"></div>
+                <button type="button" id="day-add" class="btn wide">この日の記録をする</button>
+            </div>
+        </section>
+        <section id="limits" hidden>
+            <h2>種類ごとの、あと使えるお金</h2>
+            <ul id="limit-list" class="breakdown"></ul>
+        </section>
+        <section id="breakdown" hidden>
+            <h2>何に使った？</h2>
+            <ul id="breakdown-list" class="breakdown"></ul>
+            <button type="button" id="open-limits" class="btn wide">種類ごとに、使っていい金額を決める</button>
+        </section>
+        <section id="history" hidden>
+            <h2>記録の一覧</h2>
+            <p class="sub">おすと、直したり消したりできます。</p>
+            <div id="days"></div>
+        </section>
+    </main>
+    <footer class="foot"><button type="button" id="add" class="btn main"><span aria-hidden="true">✏️</span> 記録する</button></footer>
+</div>
+
+<!-- 記録する画面 -->
+<div id="entry" class="view full" hidden>
+    <header class="bar">
+        <h1 id="entry-title" class="hidden-title" tabindex="-1"></h1>
+        <div class="two" role="group" aria-label="お金の向き">
+            <button type="button" class="btn choice" data-kind="out">使ったお金</button>
+            <button type="button" class="btn choice" data-kind="in">入ったお金</button>
+        </div>
+        <button type="button" class="btn back">もどる</button>
+    </header>
+    <main>
+        <p class="amount" role="status"><span id="formula" class="formula"></span><span id="amount"></span></p>
+        <div id="keypad" class="keypad" role="group" aria-label="金額を入れるボタン"></div>
+        <p id="amount-error" class="error" role="alert" hidden></p>
+        <h2 id="cat-title"></h2>
+        <p id="cat-error" class="error" role="alert" hidden></p>
+        <div id="cats" class="cats" role="group" aria-labelledby="cat-title"></div>
+        <h2>いつ？</h2>
+        <div class="two" role="group" aria-label="日にち">
+            <button type="button" class="btn choice" id="today">今日</button>
+            <button type="button" class="btn choice" id="yesterday">きのう</button>
+        </div>
+        <label class="field">ほかの日
+            <input type="date" id="date" min="2000-01-01" max="2099-12-31">
+        </label>
+        <label class="field">メモ（書かなくてもいい）
+            <input type="text" id="memo" maxlength="100" autocomplete="off" enterkeyhint="done">
+        </label>
+        <label id="monthly-row" class="check-row">
+            <input type="checkbox" id="monthly">
+            <span>毎月 同じ日に、自動で記録する<span class="sub">家賃や電話代など、毎月同じ支払いに便利です。</span></span>
+        </label>
+        <p id="auto-note" class="sub">毎月の自動記録で入ったものです。ここで直しても、変わるのはこの1件だけです。やめるときは「設定」からできます。</p>
+        <button type="button" id="again" class="btn wide">同じものを、今日の分として記録する</button>
+        <button type="button" id="remove" class="btn danger wide" hidden>この記録を消す</button>
+    </main>
+    <footer class="foot"><button type="button" id="save" class="btn main"></button></footer>
+</div>
+
+<!-- 設定 -->
+<div id="settings" class="view" hidden>
+    <header class="bar">
+        <h1 id="settings-title" tabindex="-1">設定</h1>
+        <button type="button" class="btn back">もどる</button>
+    </header>
+    <main>
+        <section class="card">
+            <h2>1か月に使っていいお金</h2>
+            <p>決めておくと、「あと何円使えるか」が最初の画面に出ます。</p>
+            <label class="field">金額（円）
+                <input type="text" id="budget" inputmode="numeric" autocomplete="off" aria-describedby="budget-message">
+            </label>
+            <p id="budget-message" role="status" class="strong"></p>
+            <button type="button" id="save-budget" class="btn main">この金額にする</button>
+            <p class="sub">使わないときは、空にしておしてください。</p>
+        </section>
+        <section class="card">
+            <h2>毎月の自動記録</h2>
+            <p id="repeats-empty">まだありません。「記録する」の画面の下のほうで、「毎月 同じ日に、自動で記録する」をえらぶと増えます。</p>
+            <div id="repeats"></div>
+        </section>
+        <section class="card">
+            <h2>種類（食べもの など）</h2>
+            <p>自分に合う種類を足したり、名前を変えたりできます。種類ごとに、1か月に使っていい金額も決められます。</p>
+            <button type="button" id="open-cats" class="btn wide">種類を足す・変える</button>
+        </section>
+        <section class="card">
+            <h2>記録を守る</h2>
+            <p>記録は<strong>このスマホの中だけ</strong>にあります。どこにも送りません。スマホをなくすと消えるので、ときどきファイルに書き出してください。</p>
+            <p id="last-export" class="strong"></p>
+            <button type="button" id="export" class="btn wide">ファイルに書き出す</button>
+            <label class="btn wide file">ファイルから読み込む
+                <input type="file" id="import" accept=".json,application/json">
+            </label>
+            <button type="button" id="csv" class="btn wide">表計算（Excelなど）用に書き出す</button>
+        </section>
+        <section class="card" id="install-tip">
+            <h2>ホーム画面に置く</h2>
+            <p>置くと、アプリのようにすぐ開けます。iPhone では、長く開かないと記録が消えることがあるので、<strong>使い始める前に</strong>置いてください。先に書いた記録は、置いたあとの家計簿には出ません（ファイルに書き出して、読み込めば移せます）。</p>
+            <p><strong>iPhone：</strong>Safari の共有ボタン（四角から矢印が出た絵）→「ホーム画面に追加」</p>
+            <p><strong>Android：</strong>Chrome の右上「︙」→「ホーム画面に追加」</p>
+        </section>
+    </main>
+</div>
+
+<!-- 種類を足す・変える -->
+<div id="cats-view" class="view" hidden>
+    <header class="bar">
+        <h1 id="cats-view-title" tabindex="-1">種類を足す・変える</h1>
+        <button type="button" class="btn back">もどる</button>
+    </header>
+    <main>
+        <p>おすと、名前や絵、1か月に使っていい金額を変えられます。前の記録は消えません。</p>
+        <h2>使ったお金の種類</h2>
+        <div id="cat-list-out"></div>
+        <button type="button" class="btn wide" data-add-cat="out">＋ 使ったお金の種類を足す</button>
+        <h2>入ったお金の種類</h2>
+        <div id="cat-list-in"></div>
+        <button type="button" class="btn wide" data-add-cat="in">＋ 入ったお金の種類を足す</button>
+    </main>
+</div>
+
+<dialog id="cat-form" aria-labelledby="cat-form-title">
+    <h2 id="cat-form-title"></h2>
+    <label class="field">名前（8文字まで）
+        <input type="text" id="cat-name" maxlength="8" autocomplete="off" enterkeyhint="done">
+    </label>
+    <label class="field" id="cat-budget-row">1か月に使っていい金額（決めなくてもいい）
+        <input type="text" id="cat-budget" inputmode="numeric" autocomplete="off" enterkeyhint="done">
+    </label>
+    <p id="cat-form-error" class="error" role="alert" hidden></p>
+    <p class="strong">絵</p>
+    <div id="cat-icons" class="icons" role="group" aria-label="絵"></div>
+    <button type="button" id="cat-save" class="btn main">保存する</button>
+    <button type="button" id="cat-off" class="btn wide"></button>
+    <button type="button" id="cat-cancel" class="btn wide">やめる</button>
+</dialog>
+
+<dialog id="dialog" aria-labelledby="dialog-title" aria-describedby="dialog-body">
+    <h2 id="dialog-title"></h2>
+    <p id="dialog-body"></p>
+    <button type="button" id="dialog-ok" class="btn wide"></button>
+    <button type="button" id="dialog-cancel" class="btn wide"></button>
+</dialog>
+
+<script src="js/store.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

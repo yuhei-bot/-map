@@ -1,0 +1,396 @@
+const { chromium } = require('playwright');
+// 家計簿（kakeibo/）のテスト。3つの視点：はじめて使う人・毎日使う人・わざと変な操作をする人
+// 使い方は check-screens.js と同じ。写真は tests/shots/kakeibo-*.png に出る
+const fs = require('fs');
+const path = require('path');
+const URL_ = (process.env.APP_URL || 'http://127.0.0.1:8765/index.html').replace(/index\.html$/, 'kakeibo/index.html');
+const OUT = path.join(__dirname, 'shots');
+fs.mkdirSync(OUT, { recursive: true });
+const { check, measure, newPage, summary } = require('./helpers');
+
+const KEY = 'kakeibo_v1';
+const text = (p, s) => p.textContent(s);
+const stored = p => p.evaluate(k => JSON.parse(localStorage.getItem(k) || '{"items":[]}'), KEY);
+const shot = (p, n, o) => p.screenshot({ path: `${OUT}/kakeibo-${n}.png`, ...o });
+const noSide = async (p, label) => check(`[${label}] 横にはみ出さない`, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('main')].every(m => m.scrollWidth <= m.clientWidth)));
+async function type(p, n) { for (const c of String(n)) await p.click(`#keypad button:text-is("${c}")`); }
+async function record(p, n, cat, kind) {
+  await p.click('#add');
+  if (kind) await p.click(`[data-kind=${kind}]`);
+  await type(p, n);
+  await p.click(`#cats button:has-text("${cat}")`);
+  await p.click('#save');
+  await p.waitForSelector('#home:not([hidden])');
+}
+const seed = (page, data) => page.addInitScript(([k, d]) => { if (!sessionStorage.seeded) { localStorage.setItem(k, d); sessionStorage.seeded = 1; } }, [KEY, typeof data === 'string' ? data : JSON.stringify(data)]);
+const item = (id, date, amount, cat = 'food', o = {}) => ({ id, kind: 'out', amount, cat, date, memo: '', createdAt: 1, updatedAt: 1, ...o });
+
+(async () => {
+  const browser = await chromium.launch();
+
+  // ===== 1回目：はじめて使う人（390px と、せまい 320px）=====
+  for (const [w, h] of [[390, 844], [390, 664], [320, 568]]) {
+    const L = `家計簿1 ${w}x${h}`;
+    const { ctx, page, errors } = await newPage(browser, { viewport: { width: w, height: h } });
+    await page.goto(URL_);
+    check(`[${L}] 何をすればいいか書いてある`, await page.isVisible('#empty'));
+    check(`[${L}] 「記録する」が 56px 以上で見えている`, await page.evaluate(() => { const r = document.getElementById('add').getBoundingClientRect(); return r.height >= 56 && r.bottom <= innerHeight; }));
+    await measure(page, L + ' 最初'); await noSide(page, L + ' 最初');
+    await shot(page, `${w}x${h}-start`);
+    await page.click('#open-tip');
+    check(`[${L}] ホーム画面への置き方が見える`, await page.locator('#install-tip h2').evaluate(e => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }));
+    await page.click('#settings .back'); await page.waitForSelector('#home:not([hidden])');
+    await page.click('#add');
+    await measure(page, L + ' 記録'); await noSide(page, L + ' 記録');
+    check(`[${L}] 保存ボタンがいつも見える`, await page.evaluate(() => { const r = document.getElementById('save').getBoundingClientRect(); return r.bottom <= innerHeight && r.height >= 56; }));
+    await shot(page, `${w}x${h}-entry`);
+    if (w === 390) check(`[${L}] スクロールしなくても、種類が2列見える`, await page.evaluate(() => document.querySelectorAll('#cats button')[7].getBoundingClientRect().bottom <= document.querySelector('#entry .foot').getBoundingClientRect().top));
+    check(`[${L}] 種類の文字が 16px 以上`, await page.evaluate(() => [...document.querySelectorAll('#cats button')].every(b => parseFloat(getComputedStyle(b).fontSize) >= 16)));
+    await page.click('#save');
+    check(`[${L}] 何も入れずに保存すると、どうすればいいか出る`, await text(page, '#amount-error') === '金額を入れてください。' && await page.isVisible('#cat-error'));
+    await type(page, 580);
+    await page.click('#keypad .clear'); await type(page, 300); await page.click('#keypad .plus'); await type(page, 280);
+    check(`[${L}] 足し算の式が出て、横にはみ出さない`, await text(page, '#formula') === '300＋280＝' && await page.evaluate(() => { const p = document.querySelector('.amount'), f = document.getElementById('formula'); return p.scrollWidth <= p.clientWidth && f.scrollWidth <= f.clientWidth; }));
+    check(`[${L}] 金額が出る`, await text(page, '#amount') === '580円');
+    await page.click('#save');
+    check(`[${L}] 種類がまだなら保存しない`, (await stored(page)).items.length === 0 && await page.isVisible('#cat-error'));
+    await page.click('#cats button:has-text("食べもの")');
+    await shot(page, `${w}x${h}-entry2`);
+    await page.locator('#memo').scrollIntoViewIfNeeded();
+    await measure(page, L + ' 記録の下のほう');
+    await page.click('#save');
+    await page.waitForSelector('#home:not([hidden])');
+    check(`[${L}] 記録できたと分かる`, (await text(page, '#notice')).includes('食べもの 580円 を記録しました'));
+    check(`[${L}] 合計に入る`, await text(page, '#spent') === '580円');
+    check(`[${L}] 記録したあとは、置き方の案内を出さない`, await page.isHidden('#first-tip'));
+    await measure(page, L + ' 記録のあと'); await noSide(page, L + ' 記録のあと');
+    await page.click('#open-settings');
+    await measure(page, L + ' 設定'); await noSide(page, L + ' 設定');
+    await shot(page, `${w}x${h}-settings`, { fullPage: true });
+    check(`[${L}] エラーなし`, errors.length === 0, errors.join());
+    await ctx.close();
+  }
+
+  // ===== 2回目：毎日使う人 =====
+  {
+    const { ctx, page, errors } = await newPage(browser, { acceptDownloads: true, hasTouch: false, isMobile: false });
+    await page.clock.setFixedTime(new Date(2026, 2, 1, 0, 30)); // 3月1日の夜中0時半（世界の時刻では前の日になる）
+    await page.goto(URL_);
+    await record(page, 1200, '食べもの');
+    await record(page, 800, '日用品');
+    await record(page, 200000, '給料', 'in');
+    check('[家計簿2] 夜中でも、日にちがずれない', (await stored(page)).items.every(x => x.date === '2026-03-01'));
+    check('[家計簿2] 使った・入った・のこりが合う', await text(page, '#spent') === '2,000円' && await text(page, '#income') === '200,000円' && await text(page, '#balance') === '198,000円');
+    check('[家計簿2] うちわけは多い順', (await page.locator('#breakdown-list li').allTextContents()).join('|').match(/食べもの1,200円 60%.*日用品800円 40%/));
+
+    await page.click('#open-settings');
+    await page.fill('#budget', '３０，０００円');
+    await page.click('#save-budget');
+    check('[家計簿2] 全角で書いても金額を決められる', (await stored(page)).budget === 30000, await text(page, '#budget-message'));
+    await page.click('#settings .back');
+    await page.waitForSelector('#home:not([hidden])');
+    check('[家計簿2] あと何円か出る', (await text(page, '#budget-text')).startsWith('あと 28,000円 使えます'));
+    await shot(page, 'daily', { fullPage: true });
+
+    await page.click('#add');
+    await page.click('#yesterday');
+    await type(page, 30500);
+    await page.click('#cats button:has-text("遊び")');
+    await page.fill('#memo', '  =見本の"くつ", 青  ');
+    await page.click('#save');
+    await page.waitForSelector('#home:not([hidden])');
+    check('[家計簿2] きのう（2月28日）の記録をすると、2月が出る', await text(page, '#month-title') === '2026年2月' && await text(page, '#spent') === '30,500円');
+    await page.click('#next-month');
+    check('[家計簿2] 3月には入っていない・先の月へは行けない', await text(page, '#spent') === '2,000円' && await page.isDisabled('#next-month'));
+
+    await page.click('.item:has-text("日用品")');
+    check('[家計簿2] 直す画面に前の中身が入っている', await text(page, '#amount') === '800円' && await page.getAttribute('#cats button:has-text("日用品")', 'aria-pressed') === 'true');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('5');
+    check('[家計簿2] キーボードでも打てる', await text(page, '#amount') === '805円');
+    await page.click('#save');
+    await page.waitForSelector('#home:not([hidden])');
+    check('[家計簿2] 直しても増えない', (await stored(page)).items.length === 4 && await text(page, '#spent') === '2,005円');
+
+    await page.click('#open-settings');
+    let [dl] = await Promise.all([page.waitForEvent('download'), page.click('#export')]);
+    const backup = path.join(OUT, 'kakeibo-backup.json'); await dl.saveAs(backup);
+    check('[家計簿2] 書き出した日が出る', (await text(page, '#last-export')).includes('3月1日'));
+    [dl] = await Promise.all([page.waitForEvent('download'), page.click('#csv')]);
+    const csvFile = path.join(OUT, 'kakeibo.csv'); await dl.saveAs(csvFile);
+    const csv = fs.readFileSync(csvFile, 'utf8');
+    check('[家計簿2] 表計算用：文字化け対策・メモが計算式にならない', csv.startsWith('\ufeff日にち') && csv.includes('"\'=見本の""くつ"", 青"'), csv.split('\r\n')[1]);
+    await page.click('#settings .back');
+    await page.waitForSelector('#home:not([hidden])');
+
+    await page.click('.item:has-text("805円")');
+    await page.click('#remove');
+    await measure(page, '家計簿2 消す前の確認');
+    await shot(page, 'delete');
+    await page.click('#dialog-cancel');
+    check('[家計簿2] 「消さない」なら残る', (await stored(page)).items.length === 4);
+    await page.click('#remove'); await page.click('#dialog-ok');
+    await page.waitForSelector('#home:not([hidden])');
+    check('[家計簿2] 「消す」で消える', (await stored(page)).items.length === 3 && await text(page, '#spent') === '1,200円');
+
+    // 機種変更：まっさらなスマホで読み込む
+    const other = await newPage(browser);
+    await other.page.goto(URL_);
+    await other.page.click('#open-settings');
+    await other.page.setInputFiles('#import', backup);
+    await other.page.waitForSelector('#dialog[open]');
+    check('[家計簿2] 読み込む前に件数が出る', (await text(other.page, '#dialog-body')).includes('足す記録：4件'));
+    await other.page.click('#dialog-ok');
+    await other.page.waitForSelector('#dialog-title:text("読み込みました")');
+    check('[家計簿2] 記録と決めた金額が、そのまま移る', JSON.stringify((({ budget, items, cats }) => ({ budget, items, cats }))(await stored(other.page))) === JSON.stringify((({ budget, items, cats }) => ({ budget, items, cats }))(JSON.parse(fs.readFileSync(backup, 'utf8')))));
+    await other.page.click('#dialog-ok');
+    await other.page.setInputFiles('#import', backup);
+    await other.page.waitForSelector('#dialog-title:text("新しい記録はありません")');
+    check('[家計簿2] 2回読み込んでも、二重にならない', (await stored(other.page)).items.length === 4);
+    await other.ctx.close();
+    check('[家計簿2] エラーなし', errors.length === 0, errors.join());
+    await ctx.close();
+  }
+
+  // ===== 3回目：わざと変な操作をする人 =====
+  {
+    const { ctx, page, errors } = await newPage(browser);
+    await page.goto(URL_);
+    await page.click('#add');
+    await type(page, 999999999);
+    check('[家計簿3] 大きすぎる金額は止めて、わけを出す', await text(page, '#amount') === '99,999,999円' && await page.isVisible('#amount-error'));
+    await page.goBack();
+    await page.waitForSelector('#dialog[open]');
+    check('[家計簿3] 書きかけで「もどる」と、先に聞く', await text(page, '#dialog-title') === '書きかけをやめますか？');
+    await page.click('#dialog-cancel');
+    check('[家計簿3] つづけると、中身が残っている', await text(page, '#amount') === '99,999,999円' && await page.isVisible('#entry'));
+    await page.click('#entry .back'); await page.waitForSelector('#dialog[open]'); await page.click('#dialog-ok');
+    await page.waitForSelector('#home:not([hidden])');
+    check('[家計簿3] やめると記録されない', (await stored(page)).items.length === 0);
+
+    await page.click('#add'); await type(page, 100); await page.click('#cats button:has-text("その他")');
+    await page.fill('#memo', '<img src=x onerror=alert(1)>' + 'あ'.repeat(72));
+    await page.evaluate(() => { const b = document.getElementById('save'); b.click(); b.click(); b.click(); });
+    await page.waitForSelector('#home:not([hidden])');
+    check('[家計簿3] 保存を続けて3回おしても1件', (await stored(page)).items.length === 1);
+    check('[家計簿3] メモに命令を書いても、ただの文字', await page.locator('#days img').count() === 0);
+    await noSide(page, '家計簿3 長いメモ');
+
+    // 2つの画面で同時に使う
+    const page2 = await ctx.newPage(); await page2.goto(URL_);
+    await record(page2, 200, '食べもの');
+    await record(page, 300, '食べもの');
+    check('[家計簿3] 2つの画面で書いても、どちらも残る', (await stored(page)).items.length === 3);
+    await page2.close();
+
+    // 保存できないとき
+    await page.click('#add'); await type(page, 400); await page.click('#cats button:has-text("食べもの")');
+    await page.evaluate(() => { Storage.prototype._s = Storage.prototype.setItem; Storage.prototype.setItem = () => { throw new Error('full'); }; });
+    await page.click('#save');
+    check('[家計簿3] 保存できないと知らせて、入れた中身は残す', await text(page, '#dialog-title') === '保存できませんでした' && await text(page, '#amount') === '400円' && await page.isVisible('#entry'));
+    await page.click('#dialog-ok');
+    await page.evaluate(() => { Storage.prototype.setItem = Storage.prototype._s; });
+    await page.click('#save'); await page.waitForSelector('#home:not([hidden])');
+    check('[家計簿3] そのあと、もう一度おせば保存できる', (await stored(page)).items.length === 4);
+
+    // 変なファイル・変な金額
+    await page.click('#open-settings');
+    for (const bad of ['これは文章', '{"app":"genba","items":[]}', 'null']) {
+      await page.setInputFiles('#import', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from(bad) });
+      await page.waitForSelector('#dialog-title:text("読み込めませんでした")');
+      await page.click('#dialog-ok');
+    }
+    check('[家計簿3] ちがうファイルでは、何も変わらない', (await stored(page)).items.length === 4);
+    for (const bad of ['-500', '0', 'abc', '1.5']) { await page.fill('#budget', bad); await page.click('#save-budget'); }
+    check('[家計簿3] 変な金額には決められない', (await stored(page)).budget === null);
+    await page.reload();
+    check('[家計簿3] 途中で読み直しても、最初の画面から使える', await page.isVisible('#home') && await text(page, '#spent') === '1,000円');
+
+    // 電波がないとき
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    await ctx.setOffline(true);
+    await page.reload();
+    await record(page, 50, '食べもの');
+    check('[家計簿3] 電波がなくても、開いて記録できる', await text(page, '#spent') === '1,050円');
+    await shot(page, 'mean', { fullPage: true });
+    check('[家計簿3] エラーなし', errors.length === 0, errors.join());
+    await ctx.close();
+  }
+  // こわれた記録
+  for (const [name, raw, left] of [
+    ['全部こわれている', '{"items":[', 0],
+    ['一部だけこわれている', JSON.stringify({ version: 1, budget: 100, items: [item('a', '2026-01-05', 10), item('b', '2026-02-31', 10), null] }), 1]
+  ]) {
+    const { ctx, page, errors } = await newPage(browser);
+    await seed(page, raw);
+    await page.goto(URL_);
+    const kept = await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('kakeibo_broken_')).map(k => localStorage[k]));
+    check(`[家計簿3] ${name}：元の中身を別に残し、読める分は使える`, kept.length === 1 && kept[0] === raw && (await stored(page)).items.length === left && (await text(page, '#notice')).includes('別に残して'));
+    check(`[家計簿3] ${name}：エラーなし`, errors.length === 0, errors.join());
+    await ctx.close();
+  }
+
+  // ===== 毎月の自動記録・種類・先月とくらべる・書き出しのお知らせ =====
+  {
+    const { ctx, page, errors } = await newPage(browser, { acceptDownloads: true });
+    const at = async (y, m, d) => { await page.clock.setFixedTime(new Date(y, m - 1, d, 9)); };
+    const home = () => page.waitForSelector('#home:not([hidden])');
+    await at(2026, 1, 31); await page.goto(URL_);
+    await page.click('#add'); await type(page, 60000); await page.click('#cats button:has-text("家賃")');
+    await page.check('#monthly'); await page.locator('#monthly-row').scrollIntoViewIfNeeded(); await shot(page, 'monthly');
+    check('[家計簿5] 「毎月」の文字が枠からはみ出さない', await page.evaluate(() => { const o = document.getElementById('monthly-row').getBoundingClientRect(), i = document.querySelector('#monthly-row > span').getBoundingClientRect(); return i.top >= o.top + 2 && i.bottom <= o.bottom - 2; })); await page.click('#save'); await home();
+    check('[家計簿5] 毎月の記録を始めたと分かる', (await text(page, '#notice')).includes('毎月31日に、自動で記録します'));
+    await at(2026, 2, 27); await page.reload();
+    check('[家計簿5] 日にちが来るまでは入らない', (await stored(page)).items.length === 1);
+    await at(2026, 4, 30); await page.reload();
+    const dates = async () => (await stored(page)).items.map(x => x.date).sort().join();
+    check('[家計簿5] 開かなかった月の分も入り、31日がない月は最後の日', await dates() === '2026-01-31,2026-02-28,2026-03-31,2026-04-30', await dates());
+    check('[家計簿5] 自動で入れたと知らせる', (await text(page, '#notice')).includes('3件'));
+    await page.reload();
+    check('[家計簿5] もう一度開いても増えない', (await stored(page)).items.length === 4);
+    await page.click('.item'); await page.click('#remove'); await page.click('#dialog-ok'); await home(); await page.reload();
+    check('[家計簿5] 消した月の分は、もどってこない', (await stored(page)).items.length === 3);
+
+    await page.click('#open-settings');
+    let [dl] = await Promise.all([page.waitForEvent('download'), page.click('#export')]);
+    const old = path.join(OUT, 'kakeibo-old.json'); await dl.saveAs(old);
+    await page.clock.setFixedTime(new Date(2026, 3, 30, 10)); // やめたのは、書き出したあと
+    await page.click('#repeats button'); await measure(page, '家計簿5 自動をやめる確認'); await page.click('#dialog-ok');
+    await page.setInputFiles('#import', old); await page.waitForSelector('#dialog[open]'); await page.click('#dialog-ok');
+    await at(2026, 6, 30); await page.reload();
+    check('[家計簿5] やめたあと古いファイルを読んでも、勝手に始まらない', (await stored(page)).items.length === 3);
+
+    // 種類
+    await page.click('#open-settings'); await page.click('#open-cats');
+    await measure(page, '家計簿5 種類の一覧'); await noSide(page, '家計簿5 種類の一覧'); await shot(page, 'cats');
+    await page.click('[data-add-cat=out]');
+    await page.click('#cat-save');
+    check('[家計簿5] 名前がないと、どうすればいいか出る', await text(page, '#cat-form-error') === '名前を入れてください。');
+    await page.fill('#cat-name', '食べもの'); await page.click('#cat-save');
+    check('[家計簿5] 同じ名前は止める', (await text(page, '#cat-form-error')).includes('同じ名前'));
+    await page.goBack();
+    check('[家計簿5] スマホの「もどる」では、小さい画面だけ閉じる', await page.isHidden('#cat-form') && await page.isVisible('#cats-view'));
+    await page.click('[data-add-cat=out]'); await page.fill('#cat-name', 'ペットのごはん代'); await page.click('#cat-icons button:has-text("🐶")');
+    await page.evaluate(() => document.getElementById('cat-form').scrollTo(0, 0)); await shot(page, 'cat-form');
+    await page.click('#cat-save');
+    await page.click('#cat-list-out button:has-text("家賃")'); await page.click('#cat-off');
+    await page.click('#cat-list-out button:has-text("遊び")'); await page.fill('#cat-name', 'しゅみ'); await page.click('#cat-save');
+    await page.click('#cats-view .back'); await page.waitForSelector('#settings:not([hidden])'); await page.click('#settings .back'); await home();
+    await page.click('#add');
+    const names = await page.locator('#cats button').allTextContents();
+    check('[家計簿5] 足した・変えた・使わない種類が、記録する画面に出る', names.some(n => n.includes('ペットのごはん代')) && names.some(n => n.includes('しゅみ')) && !names.some(n => n.includes('家賃')) && names.at(-1).includes('その他'), names.join());
+    await measure(page, '家計簿5 長い名前の種類'); await noSide(page, '家計簿5 長い名前の種類');
+    await type(page, 1500); await page.click('#cats button:has-text("ペット")'); await page.click('#save'); await home();
+    for (let i = 0; i < 3; i++) await page.click('#prev-month');
+    check('[家計簿5] 使わない種類にしても、前の記録の名前は残る', (await text(page, '#breakdown-list')).includes('家賃') && await text(page, '#month-title') === '2026年3月');
+    check('[家計簿5] 前の月とくらべる', await text(page, '#compare') === '前の月と同じです');
+
+    // もう一度記録・先月の同じころ
+    await at(2026, 7, 10); await page.reload();
+    await page.click('#prev-month'); await page.click('.item:has-text("ペット")'); await page.click('#again');
+    check('[家計簿5] 同じものは、保存するまで記録しない', (await stored(page)).items.length === 4 && await text(page, '#amount') === '1,500円');
+    await page.click('#save'); await home();
+    check('[家計簿5] 今日の分として記録される', (await dates()).endsWith('2026-07-10') && (await stored(page)).items.length === 5);
+    check('[家計簿5] 先月は「同じ日まで」とくらべる', await text(page, '#compare') === '先月の同じころより 1,500円 多いです', await text(page, '#compare'));
+
+    // 書き出しのお知らせ（最後の書き出しは4月30日）
+    check('[家計簿5] 30日以上書き出していないと知らせる', (await text(page, '#backup-text')).startsWith('30日以上') && await page.isVisible('#backup-tip'));
+    await measure(page, '家計簿5 書き出しのお知らせ'); await shot(page, 'tip');
+    await page.click('#backup-later'); await page.reload();
+    check('[家計簿5] 「あとで」なら、しばらく出ない', await page.isHidden('#backup-tip'));
+    await at(2026, 7, 18); await page.reload();
+    check('[家計簿5] 1週間たつと、また出る', await page.isVisible('#backup-tip'));
+    await Promise.all([page.waitForEvent('download'), page.click('#backup-now')]);
+    await page.waitForSelector('#backup-tip', { state: 'hidden' });
+    check('[家計簿5] 書き出すと消える', await page.isHidden('#backup-tip'));
+    check('[家計簿5] エラーなし', errors.length === 0, errors.join());
+    await ctx.close();
+  }
+
+  // ===== カレンダー・足し算・種類ごとの金額 =====
+  {
+    const { ctx, page, errors } = await newPage(browser);
+    const home = () => page.waitForSelector('#home:not([hidden])');
+    await page.clock.setFixedTime(new Date(2026, 7, 20, 9)); // 8月1日は土曜日
+    await page.goto(URL_);
+    check('[家計簿6] 8月は31ます、1日は土曜の列', await page.locator('#calendar button').count() === 31 && await page.locator('#calendar button').first().evaluate(b => b.style.gridColumnStart) === '7');
+    const cell = n => page.locator('#calendar button').nth(n - 1);
+    await cell(15).click();
+    check('[家計簿6] 記録のない日だと分かる', await text(page, '#day-title') === '8月15日（土）' && await page.isVisible('#day-empty'));
+    await page.click('#day-add');
+    await page.click('#keypad .plus');
+    check('[家計簿6] 金額より先に「足す」をおすと、どうするか出る', (await text(page, '#amount-error')).includes('先に金額'));
+    await type(page, 198); await page.click('#keypad .plus'); await page.click('#keypad .plus'); await type(page, 302); await page.click('#keypad .plus');
+    check('[家計簿6] 「足す」を2回おしても、式はこわれない', await text(page, '#amount') === '500円' && await text(page, '#formula') === '198＋302＋');
+    await page.click('#keypad .back');
+    check('[家計簿6] 「1つ消す」で「足す」を取り消せる', await text(page, '#formula') === '198＋302＝');
+    await page.click('#keypad .back');
+    check('[家計簿6] さらに消すと、うしろの金額だけ変わる', await text(page, '#amount') === '228円');
+    await page.click('#keypad .back'); await page.click('#keypad .back'); await page.click('#keypad .back');
+    check('[家計簿6] 前の金額まで戻れる', await text(page, '#amount') === '198円' && await text(page, '#formula') === '');
+    await page.click('#keypad .plus'); await type(page, 99999999);
+    check('[家計簿6] 足した合計も、大きすぎると止める', Number((await text(page, '#amount')).replace(/\D/g, '')) <= 99999999 && await page.isVisible('#amount-error'));
+    check('[家計簿6] 入りきらない式は、途中で切らずに言葉で出す', await text(page, '#formula') === '足し算中', await text(page, '#formula'));
+    check('[家計簿6] 注意の文が出ても、数字のボタンはずれない', await page.evaluate(() => document.getElementById('keypad').getBoundingClientRect().top < document.getElementById('amount-error').getBoundingClientRect().top));
+    await shot(page, 'plus');
+    await page.click('#keypad .clear');
+    check('[家計簿6] 全部消すと0円', await text(page, '#amount') === '0円');
+    await page.keyboard.type('300+200');
+    await page.click('#cats button:has-text("食べもの")'); await page.click('#save'); await home();
+    const st = (await stored(page)).items;
+    check('[家計簿6] えらんだ日に、足した合計で1件入る', st.length === 1 && st[0].date === '2026-08-15' && st[0].amount === 500);
+    check('[家計簿6] カレンダーと、えらんだ日の中身に出る', (await cell(15).textContent()) === '15500' && await page.locator('#day-items .item').count() === 1);
+    await page.click('#day-items .item');
+    check('[家計簿6] その日の中身から直せる', await text(page, '#entry-title') === '記録を直す' && await text(page, '#amount') === '500円');
+    await page.click('#keypad .plus'); await page.click('#keypad button:text-is("1")'); await page.click('#keypad button:text-is("000")');
+    await page.click('#save'); await home();
+    check('[家計簿6] 前の金額に足して直せる', await text(page, '#spent') === '1,500円');
+
+    // 種類ごとの金額
+    await page.click('#open-limits');
+    await page.click('#cat-list-out button:has-text("食べもの")');
+    await page.fill('#cat-budget', 'たくさん'); await page.click('#cat-save');
+    check('[家計簿6] 変な金額は止める', (await text(page, '#cat-form-error')).includes('数字だけ'));
+    await page.fill('#cat-budget', '２，０００円'); await shot(page, 'cat-form'); await page.click('#cat-save');
+    await page.click('#cat-list-out button:has-text("日用品")'); await page.fill('#cat-budget', '3000'); await page.click('#cat-save');
+    await page.click('[data-add-cat=in]');
+    check('[家計簿6] 入ったお金には、使っていい金額を聞かない', await page.isHidden('#cat-budget-row'));
+    await page.click('#cat-cancel');
+    await page.click('#cats-view .back'); await home();
+    check('[家計簿6] あといくらか出る（使っていない種類も）', (await text(page, '#limit-list')).includes('あと 500円') && (await text(page, '#limit-list')).includes('あと 3,000円'));
+    await record(page, 1234567, '食べもの'); await record(page, 250000, '給料', 'in');
+    check('[家計簿6] 使いすぎると、言葉でも分かる', (await text(page, '#limit-list')).includes('1,234,067円 使いすぎ'));
+    check('[家計簿6] 大きい金額は短く、入った日は「＋」', (await cell(20).textContent()) === '20＋123万', await cell(20).textContent());
+    for (const w of [390, 320]) {
+      await page.setViewportSize({ width: w, height: 844 });
+      await page.locator('#calendar').evaluate(e => e.scrollIntoView());
+      await measure(page, `家計簿6 カレンダー ${w}`); await noSide(page, `家計簿6 カレンダー ${w}`);
+      await shot(page, `calendar-${w}`);
+      await page.locator('#limits').evaluate(e => e.scrollIntoView());
+      await measure(page, `家計簿6 種類ごと ${w}`); await shot(page, `limits-${w}`);
+    }
+    await page.click('#prev-month');
+    check('[家計簿6] 前の月では、えらんだ日も「あと」も出さない', await page.isHidden('#day-box') && await page.isHidden('#limits') && await page.locator('#calendar button').count() === 31);
+    check('[家計簿6] エラーなし', errors.length === 0, errors.join());
+    await ctx.close();
+  }
+
+  // ===== 記録がたくさんあるとき・使いすぎ・パソコン =====
+  {
+    const { ctx, page } = await newPage(browser);
+    const now = new Date(); const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const cats = ['food', 'daily', 'move', 'home', 'phone', 'health', 'fun', 'unknown-id'];
+    await seed(page, { version: 1, budget: 50000, items: Array.from({ length: 5000 }, (_, i) => item('n' + i, i < 60 ? `${ym}-${String(i % 28 + 1).padStart(2, '0')}` : `20${10 + i % 15}-05-05`, 99999 - i * 7, cats[i % 8], { memo: i % 3 ? '' : '見本の店' })) });
+    const t = Date.now(); await page.goto(URL_); await page.waitForSelector('.item'); const ms = Date.now() - t;
+    check('[家計簿4] 5000件あっても2秒以内に出る', ms < 2000, ms + 'ms');
+    check('[家計簿4] 使いすぎを言葉でも知らせる', (await text(page, '#budget-text')).includes('多く使っています'));
+    await measure(page, '家計簿4 たくさん'); await noSide(page, '家計簿4 たくさん');
+    await shot(page, 'many');
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await measure(page, '家計簿4 パソコン'); await noSide(page, '家計簿4 パソコン');
+    await shot(page, 'pc');
+    await ctx.close();
+  }
+  await browser.close();
+  process.exit(summary() ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

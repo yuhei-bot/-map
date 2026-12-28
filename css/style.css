@@ -461,7 +461,7 @@ h2, h3, p { margin: 0; }
 }
 .list-item-distance { font-size: 16px; font-weight: 700; color: var(--text); }
 .list-item-sub { font-size: 15px; color: var(--text-sub); word-break: keep-all; overflow-wrap: anywhere; }
-.list-item-go { flex: none; font-size: 15px; font-weight: 700; color: var(--primary); }
+.list-item-go { flex: none; font-size: 16px; font-weight: 700; color: var(--primary); }
 .list-empty {
     padding: 24px 8px;
     font-size: 17px;
@@ -560,7 +560,7 @@ h2, h3, p { margin: 0; }
 
 /* いまの場所へ（2行の文字が入るように、少し高くする） */
 .locate-button { height: auto; min-height: 84px; padding: 6px 0; }
-.locate-button .zoom-label { font-size: 15px; line-height: 1.25; }
+.locate-button .zoom-label { font-size: 16px; line-height: 1.25; }
 .locate-button:disabled { color: var(--text-sub); background: var(--bg-soft); }
 
 /* 縮尺（ものさし） */
@@ -721,3 +721,16 @@ h2, h3, p { margin: 0; }
 /* 下のカードが、右のボタンの列にかぶらない高さまで（こえたら中を動かして見る） */
 #point-card, #found-panel { max-height: var(--panel-max, none); overflow-y: auto; }
 .card-actions > .button { padding-left: 4px; padding-right: 4px; }
+
+/* ---------- はばのせまいスマホ（360px 以下） ----------
+   2つならんだボタンの文字が「声で操／作」のように、ことばのとちゅうで切れないようにする。
+   絵を文字の上に出し、左右のすきまを小さくして、文字が1行に入るようにする。
+   一覧の「地図で見る」は下の行に出し、名前やメモの場所を広くする。 */
+@media (max-width: 360px) {
+    /* ことばの切れ目（<wbr>）でだけ折り返す。入らないときだけ、どこでも折り返す */
+    .button-row > .button { padding-left: 6px; padding-right: 6px; word-break: keep-all; overflow-wrap: anywhere; }
+    .button-row > .button:has(> span[aria-hidden="true"]) { flex-direction: column; gap: 2px; }
+    .list-item { flex-wrap: wrap; row-gap: 4px; }
+    .list-item-text { flex-basis: 0; }
+    .list-item-go { width: 100%; text-align: right; }
+}

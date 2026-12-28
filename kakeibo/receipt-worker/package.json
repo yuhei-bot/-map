@@ -1,0 +1,15 @@
+{
+  "name": "kakeibo-receipt",
+  "private": true,
+  "type": "module",
+  "description": "家計簿：レシートの写真を外のAIで読む、中つぎの場所",
+  "scripts": {
+    "test": "node test.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0"
+  },
+  "devDependencies": {
+    "wrangler": "^4.177.0"
+  }
+}

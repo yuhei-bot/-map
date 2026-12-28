@@ -42,3 +42,7 @@ jobs:
 
       - name: テストを全部動かす
         run: npm test
+
+      - name: 家計簿：レシートの中つぎの場所をテストする（にせもののAIを使う）
+        working-directory: kakeibo/receipt-worker
+        run: npm ci && npm test

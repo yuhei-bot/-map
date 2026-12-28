@@ -74,6 +74,7 @@
     function leave() { leaving = true; history.back(); }
 
     window.addEventListener('popstate', function (e) {
+        if ($('receipt-form').open) { stopReading(); $('receipt-form').close(); receiptClosing = false; return; }
         var form = $('cat-form').open;
         var blocked = closeDialog || form || (isDirty() && !leaving);
         if (blocked) {
@@ -114,6 +115,7 @@
     }
 
     function renderHome() {
+        $('open-receipt').hidden = !Receipt.passcode();
         var data = readSafely();
         var thisMonth = daysAgo(0).slice(0, 7);
         var items = data.items.filter(function (x) { return x.date.slice(0, 7) === month; });
@@ -324,6 +326,7 @@
         $('save').textContent = item ? '直して保存する' : '保存する';
         $('remove').hidden = !item;
         $('memo').value = draft.memo;
+        $('receipt-note').hidden = true;
         error('amount', '');
         error('cat', '');
         renderEntry();
@@ -467,6 +470,121 @@
         });
     };
 
+    // ---------- レシートを写真で読む ----------
+    // 読んだ中身は入力の画面に入れるだけ。保存は、人が金額を見てからおす
+    var reading = null; // 読んでいる途中の1回分（やめたら null になり、おくれて来た答えは捨てる）
+    var RECEIPT_ERRORS = {
+        photo: ['写真を開けませんでした', 'もう一度とるか、ほかの写真をえらんでください。'],
+        nothing: ['読み取れませんでした', '明るい場所で、「合計」がはっきり写るように、もう一度とってください。'],
+        offline: ['電波がとどいていません', '電波のいい場所でもう一度ためすか、自分で入れてください。'],
+        slow: ['時間がかかりすぎたので、止めました', '少し待ってもう一度ためすか、自分で入れてください。'],
+        passcode: ['合言葉がちがいます', '「設定」の「レシートを写真で読む」で、合言葉を入れなおしてください。'],
+        limit_day: ['今日読める枚数が、いっぱいになりました', '明日また使えます。今日は、自分で入れてください。'],
+        limit_month: ['今月読める枚数が、いっぱいになりました', '来月また使えます。それまでは、自分で入れてください。'],
+        busy: ['AIがこみあっています', '少し待ってもう一度ためすか、自分で入れてください。'],
+        ai_setup: ['いまは読み取りを使えません', 'AIの設定か、料金の残りを確かめてください。それまでは、自分で入れてください。'],
+        other: ['うまくいきませんでした', '少し待ってもう一度ためすか、自分で入れてください。']
+    };
+    function receiptForm(title, body, state) { // state：ask（えらぶ）・wait（読んでいる）・fail（だめだった）
+        $('receipt-title').textContent = title;
+        $('receipt-body').textContent = body;
+        $('receipt-camera').hidden = $('receipt-album').hidden = state === 'wait';
+        $('receipt-by-hand').hidden = state === 'ask';
+        if (!$('receipt-form').open) {
+            history.pushState({ view: 'home' }, ''); // スマホの「もどる」で、アプリではなく窓が閉じるように
+            $('receipt-form').showModal();
+        }
+        $('receipt-title').focus();
+    }
+    var receiptClosing = false;
+    function stopReading() {
+        if (reading) reading.abort();
+        reading = null;
+    }
+    function closeReceipt() { // 窓は popstate で閉じる
+        if (receiptClosing) return;
+        receiptClosing = true;
+        stopReading();
+        history.back();
+    }
+    function receiptToEntry() { // 窓のために足した履歴を、入力の画面の分として使う
+        $('receipt-form').close();
+        history.replaceState({ view: 'entry' }, '');
+        show('entry');
+    }
+    $('open-receipt').onclick = function () {
+        receiptForm('レシートを読む', '「合計」が写るように、明るい場所でまっすぐとってください。\n写真は、外の会社のAIに送ります。', 'ask');
+    };
+    $('receipt-cancel').onclick = closeReceipt;
+    $('receipt-by-hand').onclick = function () {
+        if (receiptClosing) return;
+        stopReading();
+        prepareEntry(null);
+        receiptToEntry();
+    };
+    $('receipt-form').addEventListener('cancel', function (e) { e.preventDefault(); closeReceipt(); });
+    document.querySelectorAll('#receipt-form input').forEach(function (input) {
+        input.addEventListener('change', function () {
+            var file = input.files[0];
+            input.value = '';
+            if (file) readReceipt(file);
+        });
+        input.addEventListener('cancel', function (e) { e.stopPropagation(); }); // 写真をえらばずに戻っても、窓は閉じない
+    });
+    function readReceipt(file) {
+        var mine = reading = new AbortController();
+        receiptForm('読んでいます…', '10秒くらいかかることがあります。このままお待ちください。', 'wait');
+        var cats = Store.cats('out').filter(function (c) { return !c.off; });
+        Receipt.read(file, cats.map(function (c) { return c.name; }), mine).then(function (r) {
+            if (reading !== mine) return;
+            reading = null;
+            fillFromReceipt(r, cats.filter(function (c) { return c.name === r.category; })[0]);
+        }, function (e) {
+            if (reading !== mine) return;
+            reading = null;
+            var m = RECEIPT_ERRORS[e.message] || RECEIPT_ERRORS.other;
+            receiptForm(m[0], m[1], 'fail');
+        });
+    }
+    function fillFromReceipt(r, cat) {
+        prepareEntry(null);
+        Object.assign(draft, { amount: r.total, cat: cat ? cat.id : '', date: r.date || draft.date, memo: r.store });
+        calc.cur = r.total;
+        $('memo').value = draft.memo;
+        var same = r.total && r.date && readSafely().items.some(function (x) { return x.kind === 'out' && x.date === r.date && x.amount === r.total; });
+        var note = !r.total ? '金額は読めませんでした。レシートを見て、入れてください。'
+            : same ? '同じ日に、同じ金額の記録がもうあります。2回目でなければ、保存してください。'
+            : 'レシートの「合計」と、下の金額が同じか見てください。';
+        if (!r.date) note += '日にちは読めなかったので、今日にしました。';
+        else if (r.date !== daysAgo(0)) note += '日にちは ' + (r.date.slice(0, 4) === daysAgo(0).slice(0, 4) ? '' : r.date.slice(0, 4) + '年') + dayName(r.date) + ' です。';
+        $('receipt-note').textContent = note;
+        $('receipt-note').className = 'notice' + (!r.total || same ? ' bad' : '');
+        $('receipt-note').hidden = false;
+        renderEntry();
+        receiptToEntry();
+    }
+
+    function renderReceipt(message) {
+        var on = !!Receipt.passcode();
+        $('receipt-card').hidden = !Receipt.available;
+        $('receipt-off').hidden = on;
+        $('receipt-stop').hidden = !on;
+        $('receipt-message').textContent = message || (on ? '✓ 使えます。最初の画面の「レシート」をおしてください。' : '');
+        $('send-note').textContent = on ? '外に送るのは、「レシート」をおしてえらんだ写真と、種類の名前だけです。' : 'どこにも送りません。';
+    }
+    $('receipt-start').onclick = function () {
+        var code = $('passcode').value.trim(), b = this;
+        if (!code) { renderReceipt('合言葉を入れてください。'); $('passcode').focus(); return; }
+        b.disabled = true;
+        renderReceipt('合言葉を確かめています…');
+        Receipt.start(code).then(function () { $('passcode').value = ''; renderReceipt(''); }, function (e) {
+            renderReceipt(e.message === 'passcode' ? '合言葉がちがいます。もう一度入れてください。'
+                : e.message === 'save' ? '保存できませんでした。' + SAVE_ERROR
+                : (RECEIPT_ERRORS[e.message] || RECEIPT_ERRORS.other)[0] + '。少し待って、もう一度おしてください。');
+        }).then(function () { b.disabled = false; });
+    };
+    $('receipt-stop').onclick = function () { Receipt.stop(); renderReceipt('やめました。もう写真は送りません。'); };
+
     // ---------- 設定 ----------
     function renderSettings() {
         var b = readSafely().budget;
@@ -474,6 +592,7 @@
         $('budget-message').textContent = '';
         renderRepeats();
         renderExportDate();
+        renderReceipt('');
     }
     function renderExportDate() {
         var d = Store.lastExport();

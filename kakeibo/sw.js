@@ -2,9 +2,9 @@
    電波があるときは新しいものを取り、ない・4秒より待つときは残しておいたものを出す。
    ファイルを足したら FILES に、直したら VERSION を変える。 */
 'use strict';
-var VERSION = '2026-12-28-3';
+var VERSION = '2026-12-28-4';
 var CACHE = 'kakeibo-shell-' + VERSION;
-var FILES = ['./', './index.html', './css/style.css', './js/store.js', './js/app.js', './manifest.webmanifest',
+var FILES = ['./', './index.html', './css/style.css', './js/store.js', './js/receipt.js', './js/app.js', './manifest.webmanifest',
     './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 
 self.addEventListener('install', function (e) {

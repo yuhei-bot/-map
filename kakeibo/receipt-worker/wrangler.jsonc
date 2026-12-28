@@ -1,0 +1,20 @@
+{
+  // 家計簿：レシートの写真を外のAIで読む、中つぎの場所（Cloudflare Workers）
+  "name": "kakeibo-receipt",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "durable_objects": { "bindings": [{ "name": "COUNTER", "class_name": "Counter" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Counter"] }],
+  "vars": {
+    "ALLOWED_ORIGIN": "https://yuhei-bot.github.io",
+    "MODEL": "claude-opus-5-6",
+    "DAILY_LIMIT": "20",
+    "MONTHLY_LIMIT": "200"
+  }
+  // 次の2つは秘密なので、ここには書かない。Cloudflare の画面で「シークレット」として入れる
+  //   ANTHROPIC_API_KEY … AIの鍵
+  //   PASSCODE          … 合言葉（16文字以上）。家計簿の「設定」に入れるものと同じ
+}

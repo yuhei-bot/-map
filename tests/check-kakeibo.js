@@ -375,6 +375,128 @@ const item = (id, date, amount, cat = 'food', o = {}) => ({ id, kind: 'out', amo
     await ctx.close();
   }
 
+  // ===== レシートを写真で読む（中つぎの場所は、にせものを使う）=====
+  {
+    const API = 'https://receipt.example.test';
+    const prep = async (o, off) => {
+      const r = await newPage(browser, { serviceWorkers: 'block', ...o });
+      if (!off) await r.page.route('**/js/receipt.js', async route => { const res = await route.fetch(); route.fulfill({ response: res, body: (await res.text()).replace("var ENDPOINT = ''", `var ENDPOINT = '${API}'`) }); });
+      r.api = { sent: [], reply: null, status: 200, wait: 0, down: false };
+      await r.page.route(API + '/**', async route => {
+        const q = route.request();
+        const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+        if (q.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+        if (r.api.down) return route.abort();
+        const ok = decodeURIComponent(q.headers()['x-passcode'] || '') === '見本のあいことば-1234';
+        if (!ok) return route.fulfill({ status: 401, headers, json: { error: 'passcode' } });
+        if (q.url().endsWith('/check')) return route.fulfill({ headers, json: { ok: true } });
+        r.api.sent.push(q.postDataJSON());
+        const { status, reply, wait } = r.api;
+        if (wait) await new Promise(f => setTimeout(f, wait));
+        await route.fulfill({ status, headers, json: reply }).catch(() => {});
+      });
+      await r.page.goto(URL_);
+      return r;
+    };
+    { // 中つぎの場所がまだないあいだは、何も出さない
+      const { ctx, page } = await prep({}, true);
+      check('[家計簿7] 準備ができるまで「レシート」は出ない', await page.isHidden('#open-receipt'));
+      await page.click('#open-settings');
+      check('[家計簿7] 設定にも出ない・「どこにも送りません」のまま', await page.isHidden('#receipt-card') && await text(page, '#send-note') === 'どこにも送りません。');
+      await ctx.close();
+    }
+    for (const w of [390, 320]) {
+      const L = `家計簿7 ${w}`;
+      const { ctx, page, errors, api } = await prep({ viewport: { width: w, height: w === 390 ? 844 : 568 } });
+      const big = await page.evaluate(() => { // 見本のレシート（架空のお店）。大きめの写真にして、縮むことも見る
+        const c = document.createElement('canvas'); c.width = 3000; c.height = 4000; const g = c.getContext('2d');
+        g.fillStyle = '#fff'; g.fillRect(0, 0, 3000, 4000); g.fillStyle = '#000'; g.font = '200px sans-serif'; g.fillText('見本スーパー 合計 1,280円', 200, 800);
+        return c.toDataURL('image/jpeg').split(',')[1];
+      });
+      const photo = { name: 'r.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(big, 'base64') };
+      const pick = f => page.setInputFiles('#receipt-camera input', f || photo);
+      const failed = s => page.waitForFunction(x => document.getElementById('receipt-title').textContent.includes(x), s);
+      check(`[${L}] 使うと決めるまで「レシート」は出ない`, await page.isHidden('#open-receipt'));
+      await page.click('#open-settings');
+      await page.locator('#receipt-card').evaluate(e => e.scrollIntoView());
+      check(`[${L}] 外の会社に送ると、はっきり書いてある`, (await text(page, '#receipt-card')).includes('写真は、外の会社のAI'));
+      await measure(page, L + ' 設定'); await noSide(page, L + ' 設定'); await shot(page, `receipt-settings-${w}`);
+      await page.click('#receipt-start');
+      check(`[${L}] 合言葉が空なら、そう言う`, (await text(page, '#receipt-message')).includes('合言葉を入れて'));
+      await page.fill('#passcode', 'ちがう'); await page.click('#receipt-start');
+      await page.waitForFunction(() => document.getElementById('receipt-message').textContent.includes('ちがいます'));
+      check(`[${L}] まちがった合言葉では使えない`, await page.evaluate(() => localStorage.getItem('kakeibo_receipt')) === null);
+      await page.fill('#passcode', '見本のあいことば-1234'); await page.click('#receipt-start');
+      await page.waitForSelector('#receipt-stop:not([hidden])');
+      check(`[${L}] 使うと、「どこにも送りません」を直す`, !(await text(page, '#send-note')).includes('どこにも送りません'));
+      await page.click('#settings .back'); await page.waitForSelector('#open-receipt:not([hidden])');
+      check(`[${L}] 「記録する」のほうが大きい`, await page.evaluate(() => document.getElementById('add').offsetWidth > document.getElementById('open-receipt').offsetWidth));
+      await measure(page, L + ' 最初'); await noSide(page, L + ' 最初'); await shot(page, `receipt-home-${w}`);
+
+      await page.click('#open-receipt');
+      await measure(page, L + ' えらぶ'); await shot(page, `receipt-ask-${w}`);
+      check(`[${L}] カメラでも、とってある写真でも使える`, await page.getAttribute('#receipt-camera input', 'capture') === 'environment' && await page.getAttribute('#receipt-album input', 'capture') === null);
+      const date = await page.evaluate(() => { const d = new Date(); d.setDate(d.getDate() - 1); return Store.dateText(d); });
+      api.reply = { total: 1280, date, store: '見本スーパー', category: '食べもの' }; api.wait = 600;
+      await pick();
+      await failed('読んでいます'); await shot(page, `receipt-wait-${w}`);
+      check(`[${L}] 待っているあいだも、やめられる・自分で入れられる`, await page.isVisible('#receipt-cancel') && await page.isVisible('#receipt-by-hand') && await page.isHidden('#receipt-camera'));
+      await page.waitForSelector('#entry:not([hidden])'); api.wait = 0;
+      check(`[${L}] 金額・お店・日にち・種類が入る`, await text(page, '#amount') === '1,280円' && await page.inputValue('#memo') === '見本スーパー' && await page.inputValue('#date') === date && (await text(page, '#cats [aria-pressed=true]')).includes('食べもの'));
+      check(`[${L}] 見て確かめるように言う・まだ保存しない`, (await text(page, '#receipt-note')).includes('同じか見てください') && (await stored(page)).items.length === 0);
+      await measure(page, L + ' 読んだあと'); await noSide(page, L + ' 読んだあと'); await shot(page, `receipt-done-${w}`);
+      const size = await page.evaluate(async b => { const i = new Image(); i.src = 'data:image/jpeg;base64,' + b; await i.decode(); return [i.width, i.height]; }, api.sent[0].image);
+      check(`[${L}] 写真は縮めて送る`, size.join() === '1500,2000', size.join());
+      check(`[${L}] 送るのは写真と種類の名前だけ`, Object.keys(api.sent[0]).sort().join() === 'categories,image' && api.sent[0].categories.includes('食べもの') && !api.sent[0].categories.includes('給料'));
+      await page.click('#save'); await page.waitForSelector('#home:not([hidden])');
+      check(`[${L}] 保存できる`, (await stored(page)).items.map(x => [x.amount, x.memo, x.date].join()).join() === `1280,見本スーパー,${date}`);
+
+      await page.click('#open-receipt'); await pick(); await page.waitForSelector('#entry:not([hidden])');
+      check(`[${L}] 同じレシートを2回読むと知らせる`, (await text(page, '#receipt-note')).includes('もうあります'));
+      await page.click('#entry .back'); await page.waitForSelector('#dialog[open]');
+      check(`[${L}] 保存しないで戻ろうとすると、確かめる`, (await text(page, '#dialog-title')).includes('書きかけ'));
+      await page.click('#dialog-ok'); await page.waitForSelector('#home:not([hidden])');
+
+      await page.click('#add'); check(`[${L}] ふつうの記録には、レシートの案内が残らない`, await page.isHidden('#receipt-note') && await text(page, '#amount') === '0円');
+      await page.click('#entry .back'); await page.waitForSelector('#home:not([hidden])');
+
+      api.reply = { total: 0, date: '', store: '見本スーパー', category: '<b>x' };
+      await page.click('#open-receipt'); await pick(); await page.waitForSelector('#entry:not([hidden])');
+      check(`[${L}] 金額だけ読めないときは、入れてもらう`, (await text(page, '#receipt-note')).includes('金額は読めませんでした') && (await text(page, '#receipt-note')).includes('今日にしました') && await page.locator('#cats [aria-pressed=true]').count() === 0);
+      await shot(page, `receipt-part-${w}`);
+      await page.click('#entry .back'); await page.click('#dialog-ok'); await page.waitForSelector('#home:not([hidden])');
+
+      await page.click('#open-receipt');
+      api.reply = { total: 0, date: '', store: '', category: '' }; await pick(); await failed('読み取れませんでした');
+      await measure(page, L + ' だめなとき'); await shot(page, `receipt-fail-${w}`);
+      await pick({ name: 'x.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('写真ではない') }); await failed('開けません');
+      api.status = 429; api.reply = { error: 'limit_day' }; await pick(); await failed('今日読める枚数');
+      api.status = 502; api.reply = { error: 'nazo' }; await pick(); await failed('うまくいきません');
+      api.down = true; await pick(); await failed('電波がとどいていません'); api.down = false;
+      check(`[${L}] だめなときは、わけと、次にすることを書く`, true);
+      api.status = 200; api.wait = 500; api.reply = { total: 999, date, store: 'おくれて来た店', category: '' };
+      await pick(); await failed('読んでいます'); await page.goBack().catch(() => {});
+      await page.waitForFunction(() => !document.getElementById('receipt-form').open); await page.waitForTimeout(800);
+      check(`[${L}] 待つのをやめたら、おくれて来た答えは入らない`, await page.isVisible('#home') && await page.isHidden('#entry'));
+      api.wait = 0;
+      const shut = () => page.waitForFunction(() => !document.getElementById('receipt-form').open);
+      await page.click('#open-receipt'); await page.keyboard.press('Escape'); await shut();
+      await page.click('#open-receipt'); await page.dblclick('#receipt-cancel').catch(() => {}); await shut(); await page.waitForTimeout(200);
+      check(`[${L}] 窓をとじても、アプリにいる`, await page.isVisible('#home'));
+      await page.click('#open-receipt'); await pick({ name: 'x.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('x') }); await failed('開けません');
+      await page.click('#receipt-by-hand'); await page.waitForSelector('#entry:not([hidden])');
+      await page.click('#entry .back'); await page.waitForSelector('#home:not([hidden])');
+      check(`[${L}] 自分で入れる画面へ行って、もどれる`, true);
+      check(`[${L}] 書き出すファイルに合言葉が入らない`, !(await page.evaluate(() => Store.exportText())).includes('あいことば'));
+      await page.click('#open-settings'); await page.click('#receipt-stop');
+      check(`[${L}] やめられる`, await text(page, '#send-note') === 'どこにも送りません。' && await page.evaluate(() => localStorage.getItem('kakeibo_receipt')) === null);
+      await page.click('#settings .back'); await page.waitForSelector('#home:not([hidden])');
+      check(`[${L}] やめたら「レシート」が消える`, await page.isHidden('#open-receipt'));
+      check(`[${L}] エラーなし`, errors.filter(e => !/ERR_FAILED|status of (401|429|502)/.test(e)).length === 0, errors.join());
+      await ctx.close();
+    }
+  }
+
   // ===== 記録がたくさんあるとき・使いすぎ・パソコン =====
   {
     const { ctx, page } = await newPage(browser);

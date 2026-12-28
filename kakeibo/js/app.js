@@ -1,9 +1,9 @@
-/* 画面の動き。画面は3つ：home（まとめと一覧）・entry（記録する）・settings（設定）
+/* 画面の動き。画面は4つ：home（まとめと一覧）・entry（記録する）・settings（設定）・cats-view（種類を変える）
    スマホの「もどる」でも戻れるように、画面を開くたびに履歴を1つ足す */
 (function () {
     'use strict';
     var $ = function (id) { return document.getElementById(id); };
-    var VIEWS = ['home', 'entry', 'settings'];
+    var VIEWS = ['home', 'entry', 'settings', 'cats-view'];
     var SAVE_ERROR = 'スマホの空きが足りないか、保存が止められています。いらない写真などを消すか、「プライベート」ではないふつうの画面で開いて、もう一度おしてください。';
 
     var current = 'home';
@@ -63,6 +63,7 @@
         VIEWS.forEach(function (v) { $(v).hidden = v !== view; });
         if (view === 'home') renderHome();
         if (view === 'settings') renderSettings();
+        if (view === 'cats-view') renderCats();
         window.scrollTo(0, 0);
         if (view !== 'home') $(view + '-title').focus({ preventScroll: true });
     }
@@ -71,10 +72,12 @@
     function leave() { leaving = true; history.back(); }
 
     window.addEventListener('popstate', function (e) {
-        var blocked = closeDialog || (isDirty() && !leaving);
+        var form = $('cat-form').open;
+        var blocked = closeDialog || form || (isDirty() && !leaving);
         if (blocked) {
             history.pushState({ view: current }, ''); // いまの画面にとどまる
             if (closeDialog) { closeDialog(false); return; }
+            if (form) { $('cat-form').close(); return; }
             ask({ title: '書きかけをやめますか？', body: 'いま入れた中身は、残りません。', ok: 'やめる', cancel: '書くのをつづける', danger: true })
                 .then(function (yes) { if (yes) leave(); });
             return;
@@ -82,7 +85,7 @@
         leaving = false;
         var view = e.state && e.state.view;
         if (view === 'entry') { prepareEntry(null); show('entry'); }
-        else show(view === 'settings' ? 'settings' : 'home');
+        else show(VIEWS.indexOf(view) >= 0 ? view : 'home');
     });
     document.querySelectorAll('.back').forEach(function (b) { b.onclick = function () { history.back(); }; });
 
@@ -97,8 +100,15 @@
             return data;
         } catch (e) {
             notice('記録を読めませんでした。' + SAVE_ERROR, true);
-            return { budget: null, items: [] };
+            return { budget: null, repeats: [], items: [] };
         }
+    }
+    // 日にちが来た「毎月の記録」を入れる
+    function autoRecord() {
+        try {
+            var n = Store.applyRepeats(daysAgo(0));
+            if (n) notice('✓ 毎月の記録を' + n + '件、自動で入れました');
+        } catch (e) { notice('毎月の記録を入れられませんでした。' + SAVE_ERROR, true); }
     }
 
     function renderHome() {
@@ -115,6 +125,9 @@
         $('prev-month').disabled = month <= '2000-01';
         $('spent-label').textContent = month === thisMonth ? '今月 使ったお金' : 'この月に使ったお金';
         $('spent').textContent = yen(spent);
+
+        renderCompare(data.items, spent, month === thisMonth);
+        renderBackupTip(data.items);
 
         var hasBudget = data.budget !== null && month === thisMonth;
         $('budget-box').hidden = !hasBudget;
@@ -141,9 +154,40 @@
         renderDays(items);
     }
 
+    // 今月は「先月の同じ日まで」とくらべる（月の途中で、先月まるごととくらべても意味がないため）
+    function renderCompare(items, spent, isNow) {
+        var before = shiftMonth(month, -1), today = daysAgo(0).slice(8);
+        var prev = items.filter(function (x) { return x.kind === 'out' && x.date.slice(0, 7) === before; });
+        $('compare').hidden = !prev.length;
+        if (!prev.length) return;
+        if (isNow) {
+            prev = prev.filter(function (x) { return x.date.slice(8) <= today; });
+            spent = sum(items.filter(function (x) { return x.kind === 'out' && x.date.slice(0, 7) === month && x.date.slice(8) <= today; }));
+        }
+        var diff = spent - sum(prev);
+        $('compare').textContent = (isNow ? '先月の同じころ' : '前の月') + (diff === 0 ? 'と同じです' : 'より ' + yen(Math.abs(diff)) + (diff > 0 ? ' 多いです' : ' 少ないです'));
+    }
+
+    // 書き出しをすすめる：一度もなければ使い始めて14日、あれば30日たって新しい記録があるとき
+    function renderBackupTip(items) {
+        var last = Store.lastExport(), show = false;
+        if (items.length && !(Store.snoozedUntil() > daysAgo(0))) {
+            if (Store.validDate(last)) {
+                show = last <= daysAgo(30) && items.some(function (x) { return Store.dateText(new Date(x.updatedAt)) > last; });
+            } else {
+                last = '';
+                show = items.some(function (x) { return x.createdAt > 0 && Store.dateText(new Date(x.createdAt)) <= daysAgo(14); });
+            }
+        }
+        $('backup-tip').hidden = !show;
+        $('backup-text').textContent = (last ? '30日以上、記録を書き出していません。' : '記録を、まだファイルに書き出していません。') + 'スマホをなくすと、記録も消えます。';
+    }
+    $('backup-now').onclick = exportAll;
+    $('backup-later').onclick = function () { Store.snooze(daysAgo(-7)); renderHome(); };
+
     function renderBreakdown(outs, total) {
-        var rows = Store.CATS.out.map(function (c) {
-            return { cat: Store.category('out', c[0]), amount: sum(outs.filter(function (x) { return x.cat === c[0]; })) };
+        var rows = Store.cats('out').map(function (c) {
+            return { cat: c, amount: sum(outs.filter(function (x) { return Store.category('out', x.cat) === c; })) };
         }).filter(function (r) { return r.amount > 0; }).sort(function (a, b) { return b.amount - a.amount; });
         $('breakdown-list').replaceChildren.apply($('breakdown-list'), rows.map(function (r) {
             var li = el('li'), row = el('div', 'row'), name = el('span'), value = el('span', '', yen(r.amount) + ' ');
@@ -160,6 +204,7 @@
         }));
     }
 
+    function isAuto(x) { return x.id.indexOf('r-') === 0; }
     function renderDays(items) {
         var box = document.createDocumentFragment(), day = '';
         items.sort(function (a, b) { return a.date !== b.date ? (a.date < b.date ? 1 : -1) : b.createdAt - a.createdAt; });
@@ -176,6 +221,7 @@
             var b = el('button', 'btn item'), what = el('span', 'what', c.name);
             b.type = 'button';
             if (x.memo) what.append(el('span', 'memo', x.memo));
+            if (isAuto(x)) what.append(el('span', 'memo', '毎月の自動記録'));
             b.append(icon(c.icon), what, el('span', 'yen ' + x.kind, (x.kind === 'in' ? '入った ' : '') + yen(x.amount)));
             b.onclick = function () { prepareEntry(x); open('entry'); };
             box.append(b);
@@ -196,6 +242,10 @@
             ? { id: item.id, kind: item.kind, amount: item.amount, cat: item.cat, date: item.date, memo: item.memo }
             : { id: '', kind: 'out', amount: 0, cat: '', date: daysAgo(0), memo: '' };
         original = JSON.stringify(draft);
+        $('monthly').checked = false;
+        $('monthly-row').hidden = !!item;
+        $('again').hidden = !item;
+        $('auto-note').hidden = !item || !isAuto(item);
         $('entry-title').textContent = item ? '記録を直す' : '記録する';
         $('save').textContent = item ? '直して保存する' : '保存する';
         $('remove').hidden = !item;
@@ -212,13 +262,14 @@
         document.querySelectorAll('[data-kind]').forEach(function (b) { press(b, b.dataset.kind === draft.kind); });
         $('amount').textContent = yen(draft.amount);
         $('cat-title').textContent = draft.kind === 'out' ? '何に使った？' : 'どんなお金？';
-        $('cats').replaceChildren.apply($('cats'), Store.CATS[draft.kind].map(function (c) {
+        $('cats').replaceChildren.apply($('cats'), Store.cats(draft.kind).filter(function (c) { return !c.off || c.id === draft.cat; }).map(function (c) {
             var b = el('button', 'btn choice');
             b.type = 'button';
-            b.append(icon(c[2]), c[1]);
-            press(b, draft.cat === c[0]);
+            b.append(icon(c.icon));
+            c.name.split(/(?<=・)/).forEach(function (part, i) { if (i) b.append(el('wbr')); b.append(part); }); // 長い名前は「・」で折り返す
+            press(b, draft.cat === c.id);
             b.onclick = function () {
-                draft.cat = c[0];
+                draft.cat = c.id;
                 error('cat', '');
                 Array.from($('cats').children).forEach(function (o) { press(o, o === b); });
             };
@@ -286,12 +337,27 @@
         if (!draft.amount) { $('amount').scrollIntoView({ block: 'center' }); return; }
         if (!draft.cat) { $('cats').scrollIntoView({ block: 'center' }); return; }
         var item;
-        try { item = Store.save(Object.assign({}, draft, { memo: draft.memo.trim() })); }
+        try { item = Store.save(Object.assign({}, draft, { memo: draft.memo.trim() }), $('monthly').checked); }
         catch (e) { tell('保存できませんでした', SAVE_ERROR); return; }
         if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () { });
         month = item.date.slice(0, 7);
-        notice('✓ ' + dayName(item.date) + '　' + Store.category(item.kind, item.cat).name + ' ' + yen(item.amount) + (draft.id ? ' に直しました' : ' を記録しました'));
+        notice('✓ ' + dayName(item.date) + '　' + Store.category(item.kind, item.cat).name + ' ' + yen(item.amount) + (draft.id ? ' に直しました' : ' を記録しました') +
+            ($('monthly').checked ? '。これからも毎月' + Number(item.date.slice(8)) + '日に、自動で記録します' : ''));
+        if ($('monthly').checked) try { Store.applyRepeats(daysAgo(0)); } catch (e) { /* 次に開いたときに、もう一度入れる */ }
         leave();
+    };
+    // 前と同じ買いものを、金額や種類を打ち直さずに書く。保存するまでは記録しない
+    $('again').onclick = function () {
+        var was = JSON.parse(original);
+        if (!isDirty()) return fill();
+        ask({ title: '直した中身は保存していません', body: '直す前の中身で、今日の分を作ります。', ok: '今日の分を作る', cancel: 'やめる' }).then(function (yes) { if (yes) fill(); });
+        function fill() {
+            prepareEntry(null);
+            Object.assign(draft, { kind: was.kind, amount: was.amount, cat: was.cat, memo: was.memo });
+            $('memo').value = draft.memo;
+            renderEntry();
+            $('entry-title').focus({ preventScroll: true });
+        }
     };
     $('remove').onclick = function () {
         var id = draft.id, was = JSON.parse(original);
@@ -311,6 +377,7 @@
         var b = readSafely().budget;
         $('budget').value = b === null ? '' : b.toLocaleString('ja-JP');
         $('budget-message').textContent = '';
+        renderRepeats();
         renderExportDate();
     }
     function renderExportDate() {
@@ -329,6 +396,82 @@
         renderSettings();
         $('budget-message').textContent = n === null ? '✓ 金額を決めるのをやめました' : '✓ 1か月 ' + yen(n) + ' に決めました';
     };
+
+    function renderRepeats() {
+        var list = readSafely().repeats.filter(function (r) { return !r.off; });
+        $('repeats-empty').hidden = list.length > 0;
+        $('repeats').replaceChildren.apply($('repeats'), list.map(function (r) {
+            var c = Store.category(r.kind, r.cat), b = el('button', 'btn item'), what = el('span', 'what', c.name);
+            b.type = 'button';
+            what.append(el('span', 'memo', '毎月' + r.day + '日' + (r.day > 28 ? '（ない月は最後の日）' : '') + (r.memo ? '　' + r.memo : '')));
+            b.append(icon(c.icon), what, el('span', 'yen ' + r.kind, yen(r.amount)));
+            b.onclick = function () {
+                ask({
+                    title: '自動記録をやめますか？', ok: '自動記録をやめる', cancel: 'つづける', danger: true,
+                    body: '毎月' + r.day + '日　' + c.name + ' ' + yen(r.amount) + '\nもう記録したものは残ります。\n金額を変えたいときは、やめてから新しく記録してください。'
+                }).then(function (yes) {
+                    if (!yes) return;
+                    try { Store.stopRepeat(r.id); } catch (e) { tell('やめられませんでした', SAVE_ERROR); return; }
+                    renderRepeats();
+                });
+            };
+            return b;
+        }));
+    }
+
+    // ---------- 種類を足す・変える ----------
+    $('open-cats').onclick = function () { open('cats-view'); };
+    function renderCats() {
+        readSafely();
+        ['out', 'in'].forEach(function (kind) {
+            $('cat-list-' + kind).replaceChildren.apply($('cat-list-' + kind), Store.cats(kind).filter(function (c) { return c.id !== 'other'; }).map(function (c) {
+                var b = el('button', 'btn item' + (c.off ? ' off' : ''));
+                b.type = 'button';
+                b.append(icon(c.icon), el('span', 'what', c.name), el('span', 'sub', c.off ? '使っていない' : '変える'));
+                b.onclick = function () { openCatForm(kind, c); };
+                return b;
+            }));
+        });
+    }
+    var editing = null; // いま変えている種類
+    function openCatForm(kind, c) {
+        editing = { kind: kind, id: c ? c.id : '', icon: c ? c.icon : '⭐', off: !!c && c.off };
+        $('cat-form-title').textContent = c ? '種類を変える' : (kind === 'out' ? '使ったお金' : '入ったお金') + 'の種類を足す';
+        $('cat-name').value = c ? c.name : '';
+        $('cat-off').hidden = !c;
+        $('cat-off').textContent = editing.off ? 'また使う' : 'この種類を使わない';
+        catError('');
+        var icons = Store.ICONS.indexOf(editing.icon) >= 0 ? Store.ICONS : [editing.icon].concat(Store.ICONS.slice(0, -1));
+        $('cat-icons').replaceChildren.apply($('cat-icons'), icons.map(function (i) {
+            var b = el('button', 'btn choice', i);
+            b.type = 'button';
+            press(b, i === editing.icon);
+            b.onclick = function () {
+                editing.icon = i;
+                Array.from($('cat-icons').children).forEach(function (o) { press(o, o === b); });
+            };
+            return b;
+        }));
+        $('cat-form').showModal();
+    }
+    function catError(text) { $('cat-form-error').textContent = text; $('cat-form-error').hidden = !text; }
+    function saveCat(off) {
+        var name = $('cat-name').value.trim();
+        if (!name) { catError('名前を入れてください。'); $('cat-name').focus(); return; }
+        try {
+            if (!Store.saveCat(editing.kind, { id: editing.id, name: name, icon: editing.icon, off: off })) {
+                catError('同じ名前の種類が、もうあります。ちがう名前にしてください。');
+                return;
+            }
+        } catch (e) { catError('保存できませんでした。' + SAVE_ERROR); return; }
+        $('cat-form').close();
+        renderCats();
+    }
+    $('cat-save').onclick = function () { saveCat(editing.off); };
+    $('cat-off').onclick = function () { saveCat(!editing.off); };
+    $('cat-cancel').onclick = function () { $('cat-form').close(); };
+    $('cat-name').addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing) this.blur(); });
+    document.querySelectorAll('[data-add-cat]').forEach(function (b) { b.onclick = function () { openCatForm(b.dataset.addCat, null); }; });
 
     // スマホでは「どこに残すか」をえらべる共有の画面を使い、なければダウンロードする
     function giveFile(name, text, type) {
@@ -356,9 +499,10 @@
         try { text = make(); } catch (e) { tell('書き出せませんでした', SAVE_ERROR); return; }
         giveFile(name, text, type).then(function (done) { if (done && after) after(); });
     }
-    $('export').onclick = function () {
-        exportWith(Store.exportText, 'kakeibo-' + daysAgo(0) + '.json', 'application/json', function () { Store.markExport(); renderExportDate(); });
-    };
+    function exportAll() {
+        exportWith(Store.exportText, 'kakeibo-' + daysAgo(0) + '.json', 'application/json', function () { Store.markExport(); renderExportDate(); if (current === 'home') renderHome(); });
+    }
+    $('export').onclick = exportAll;
     $('csv').onclick = function () { exportWith(Store.csv, 'kakeibo-' + daysAgo(0) + '.csv', 'text/csv'); };
 
     $('import').addEventListener('change', function () {
@@ -369,13 +513,14 @@
             if (!data) return tell('読み込めませんでした', 'この家計簿で書き出したファイルではないようです。「kakeibo-」で始まり「.json」で終わるファイルをえらんでください。');
             var plan = Store.merge(data, true);
             var extra = data.skipped ? '\n読めない記録が' + data.skipped + '件あり、それは入りません。' : '';
-            if (!plan.added && !plan.updated) return tell('新しい記録はありません', 'このファイルの記録は、もう全部入っています。' + extra);
+            if (!plan.added && !plan.updated && !plan.settings) return tell('新しい記録はありません', 'このファイルの記録は、もう全部入っています。' + extra);
             return ask({
                 title: 'この記録を読み込みますか？', ok: '読み込む', cancel: 'やめる',
-                body: '足す記録：' + plan.added + '件\n新しい中身に直す記録：' + plan.updated + '件\n今ある記録は消えません。' + extra
+                body: '足す記録：' + plan.added + '件\n新しい中身に直す記録：' + plan.updated + '件' + (plan.settings ? '\n種類・毎月の自動記録などの設定も入ります。' : '') + '\n今ある記録は消えません。' + extra
             }).then(function (yes) {
                 if (!yes) return;
                 Store.merge(data);
+                autoRecord();
                 renderSettings();
                 return tell('読み込みました', '記録を' + (plan.added + plan.updated) + '件、入れました。');
             });
@@ -390,12 +535,14 @@
         var now = daysAgo(0).slice(0, 7);
         if (now !== seenMonth && month === seenMonth) month = now;
         seenMonth = now;
+        autoRecord();
         if (current === 'home') renderHome();
     });
     // ほかの画面で書いた記録を、こちらにも出す
     window.addEventListener('storage', function (e) { if (e.key === Store.KEY && current === 'home') renderHome(); });
 
     history.replaceState({ view: 'home' }, '');
+    autoRecord();
     show('home');
 
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === '127.0.0.1' || location.hostname === 'localhost')) {

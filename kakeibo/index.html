@@ -29,6 +29,7 @@
         <section class="card">
             <p id="spent-label" class="label"></p>
             <p id="spent" class="big"></p>
+            <p id="compare" hidden></p>
             <div id="budget-box" hidden>
                 <div class="track" aria-hidden="true"><div id="budget-bar" class="fill"></div></div>
                 <p id="budget-text" class="strong"></p>
@@ -37,6 +38,13 @@
                 <div><dt>入ったお金</dt><dd id="income"></dd></div>
                 <div><dt id="balance-label"></dt><dd id="balance"></dd></div>
             </dl>
+        </section>
+        <section id="backup-tip" class="card" hidden>
+            <p id="backup-text" class="strong"></p>
+            <div class="two">
+                <button type="button" id="backup-now" class="btn">書き出す</button>
+                <button type="button" id="backup-later" class="btn">あとで</button>
+            </div>
         </section>
         <section id="empty" class="empty">
             <p class="strong">この月の記録は、まだありません。</p>
@@ -62,14 +70,14 @@
 <!-- 記録する画面 -->
 <div id="entry" class="view full" hidden>
     <header class="bar">
-        <h1 id="entry-title" tabindex="-1"></h1>
-        <button type="button" class="btn back">もどる</button>
-    </header>
-    <main>
+        <h1 id="entry-title" class="hidden-title" tabindex="-1"></h1>
         <div class="two" role="group" aria-label="お金の向き">
             <button type="button" class="btn choice" data-kind="out">使ったお金</button>
             <button type="button" class="btn choice" data-kind="in">入ったお金</button>
         </div>
+        <button type="button" class="btn back">もどる</button>
+    </header>
+    <main>
         <p id="amount" class="amount" role="status" aria-label="金額"></p>
         <p id="amount-error" class="error" role="alert" hidden></p>
         <div id="keypad" class="keypad" role="group" aria-label="金額を入れるボタン"></div>
@@ -87,6 +95,12 @@
         <label class="field">メモ（書かなくてもいい）
             <input type="text" id="memo" maxlength="100" autocomplete="off" enterkeyhint="done">
         </label>
+        <label id="monthly-row" class="check-row">
+            <input type="checkbox" id="monthly">
+            <span>毎月 同じ日に、自動で記録する<span class="sub">家賃や電話代など、毎月同じ支払いに便利です。</span></span>
+        </label>
+        <p id="auto-note" class="sub">毎月の自動記録で入ったものです。ここで直しても、変わるのはこの1件だけです。やめるときは「設定」からできます。</p>
+        <button type="button" id="again" class="btn wide">同じものを、今日の分として記録する</button>
         <button type="button" id="remove" class="btn danger wide" hidden>この記録を消す</button>
     </main>
     <footer class="foot"><button type="button" id="save" class="btn main"></button></footer>
@@ -110,6 +124,16 @@
             <p class="sub">使わないときは、空にしておしてください。</p>
         </section>
         <section class="card">
+            <h2>毎月の自動記録</h2>
+            <p id="repeats-empty">まだありません。「記録する」の画面の下のほうで、「毎月 同じ日に、自動で記録する」をえらぶと増えます。</p>
+            <div id="repeats"></div>
+        </section>
+        <section class="card">
+            <h2>種類（食べもの など）</h2>
+            <p>自分に合う種類を足したり、名前を変えたりできます。</p>
+            <button type="button" id="open-cats" class="btn wide">種類を足す・変える</button>
+        </section>
+        <section class="card">
             <h2>記録を守る</h2>
             <p>記録は<strong>このスマホの中だけ</strong>にあります。どこにも送りません。スマホをなくすと消えるので、ときどきファイルに書き出してください。</p>
             <p id="last-export" class="strong"></p>
@@ -127,6 +151,36 @@
         </section>
     </main>
 </div>
+
+<!-- 種類を足す・変える -->
+<div id="cats-view" class="view" hidden>
+    <header class="bar">
+        <h1 id="cats-view-title" tabindex="-1">種類を足す・変える</h1>
+        <button type="button" class="btn back">もどる</button>
+    </header>
+    <main>
+        <p>おすと、名前や絵を変えられます。前の記録は消えません。</p>
+        <h2>使ったお金の種類</h2>
+        <div id="cat-list-out"></div>
+        <button type="button" class="btn wide" data-add-cat="out">＋ 使ったお金の種類を足す</button>
+        <h2>入ったお金の種類</h2>
+        <div id="cat-list-in"></div>
+        <button type="button" class="btn wide" data-add-cat="in">＋ 入ったお金の種類を足す</button>
+    </main>
+</div>
+
+<dialog id="cat-form" aria-labelledby="cat-form-title">
+    <h2 id="cat-form-title"></h2>
+    <label class="field">名前（8文字まで）
+        <input type="text" id="cat-name" maxlength="8" autocomplete="off" enterkeyhint="done">
+    </label>
+    <p id="cat-form-error" class="error" role="alert" hidden></p>
+    <p class="strong">絵</p>
+    <div id="cat-icons" class="icons" role="group" aria-label="絵"></div>
+    <button type="button" id="cat-save" class="btn main">保存する</button>
+    <button type="button" id="cat-off" class="btn wide"></button>
+    <button type="button" id="cat-cancel" class="btn wide">やめる</button>
+</dialog>
 
 <dialog id="dialog" aria-labelledby="dialog-title" aria-describedby="dialog-body">
     <h2 id="dialog-title"></h2>

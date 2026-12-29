@@ -25,11 +25,14 @@ async function record(p, n, cat, kind) {
 const seed = (page, data) => page.addInitScript(([k, d]) => { if (!sessionStorage.seeded) { localStorage.setItem(k, d); sessionStorage.seeded = 1; } }, [KEY, typeof data === 'string' ? data : JSON.stringify(data)]);
 const item = (id, date, amount, cat = 'food', o = {}) => ({ id, kind: 'out', amount, cat, date, memo: '', createdAt: 1, updatedAt: 1, ...o });
 
+// PART=1,2 のように書くと、その回だけ動く（分けて同時に動かすとき用）
+const part = n => !process.env.PART || process.env.PART.split(',').includes(String(n));
+
 (async () => {
   const browser = await chromium.launch();
 
   // ===== 1回目：はじめて使う人（390px と、せまい 320px）=====
-  for (const [w, h] of [[390, 844], [390, 664], [320, 568]]) {
+  if (part(1)) for (const [w, h] of [[390, 844], [390, 664], [320, 568]]) {
     const L = `家計簿1 ${w}x${h}`;
     const { ctx, page, errors } = await newPage(browser, { viewport: { width: w, height: h } });
     await page.goto(URL_);
@@ -72,7 +75,7 @@ const item = (id, date, amount, cat = 'food', o = {}) => ({ id, kind: 'out', amo
   }
 
   // ===== 2回目：毎日使う人 =====
-  {
+  if (part(2)) {
     const { ctx, page, errors } = await newPage(browser, { acceptDownloads: true, hasTouch: false, isMobile: false });
     await page.clock.setFixedTime(new Date(2026, 2, 1, 0, 30)); // 3月1日の夜中0時半（世界の時刻では前の日になる）
     await page.goto(URL_);
@@ -153,7 +156,7 @@ const item = (id, date, amount, cat = 'food', o = {}) => ({ id, kind: 'out', amo
   }
 
   // ===== 3回目：わざと変な操作をする人 =====
-  {
+  if (part(3)) {
     const { ctx, page, errors } = await newPage(browser);
     await page.goto(URL_);
     await page.click('#add');
@@ -217,7 +220,7 @@ const item = (id, date, amount, cat = 'food', o = {}) => ({ id, kind: 'out', amo
     await ctx.close();
   }
   // こわれた記録
-  for (const [name, raw, left] of [
+  if (part(3)) for (const [name, raw, left] of [
     ['全部こわれている', '{"items":[', 0],
     ['一部だけこわれている', JSON.stringify({ version: 1, budget: 100, items: [item('a', '2026-01-05', 10), item('b', '2026-02-31', 10), null] }), 1]
   ]) {
@@ -231,7 +234,7 @@ const item = (id, date, amount, cat = 'food', o = {}) => ({ id, kind: 'out', amo
   }
 
   // ===== 毎月の自動記録・種類・先月とくらべる・書き出しのお知らせ =====
-  {
+  if (part(5)) {
     const { ctx, page, errors } = await newPage(browser, { acceptDownloads: true });
     const at = async (y, m, d) => { await page.clock.setFixedTime(new Date(y, m - 1, d, 9)); };
     const home = () => page.waitForSelector('#home:not([hidden])');
@@ -308,7 +311,7 @@ const item = (id, date, amount, cat = 'food', o = {}) => ({ id, kind: 'out', amo
   }
 
   // ===== カレンダー・足し算・種類ごとの金額 =====
-  {
+  if (part(6)) {
     const { ctx, page, errors } = await newPage(browser);
     const home = () => page.waitForSelector('#home:not([hidden])');
     await page.clock.setFixedTime(new Date(2026, 7, 20, 9)); // 8月1日は土曜日
@@ -376,7 +379,7 @@ const item = (id, date, amount, cat = 'food', o = {}) => ({ id, kind: 'out', amo
   }
 
   // ===== レシートを写真で読む（中つぎの場所は、にせものを使う）=====
-  {
+  if (part(7)) {
     const API = 'https://receipt.example.test';
     const prep = async (o, off) => {
       const r = await newPage(browser, { serviceWorkers: 'block', ...o });
@@ -497,14 +500,88 @@ const item = (id, date, amount, cat = 'food', o = {}) => ({ id, kind: 'out', amo
     }
   }
 
+  // ===== 8回目：よく使う記録・さがす・1年のまとめ（3つの視点）=====
+  if (part(8)) for (const [w, h] of [[390, 844], [390, 664], [320, 568]]) {
+    const L = `家計簿8 ${w}x${h}`;
+    const { ctx, page, errors } = await newPage(browser, { viewport: { width: w, height: h } });
+    await page.clock.setFixedTime(new Date(2026, 11, 20, 12, 0));
+    const c = (id, d, o) => item(id, d, 150, 'food', { memo: 'コーヒー', ...o });
+    await seed(page, { version: 1, budget: null, items: [
+      c('a1', '2026-12-01'), c('a2', '2026-12-05'), c('a3', '2026-12-09'), item('b1', '2026-12-02', 1840, 'food', { memo: '見本スーパー' }), item('b2', '2026-12-11', 1840, 'food', { memo: '見本スーパー' }),
+      item('d1', '2026-12-03', 640, 'move'), item('d2', '2026-12-04', 640, 'move'), item('e1', '2026-12-06', 99, 'fun', { memo: '1回だけ' }),
+      item('r-x-2026-11', '2026-11-01', 62000, 'home', { memo: '家賃' }), item('r-x-2026-12', '2026-12-01', 62000, 'home', { memo: '家賃' }),
+      item('o1', '2026-03-01', 777, 'daily', { memo: '古い' }), item('o2', '2026-03-02', 777, 'daily', { memo: '古い' }),
+      item('p1', '2025-08-08', 5000, 'fun', { memo: '<b>ＡＢＣ</b> ランド' }), item('s1', '2026-12-15', 200000, 'salary', { kind: 'in' })
+    ] });
+    await page.goto(URL_);
+    await measure(page, L + ' 最初'); await noSide(page, L + ' 最初'); await shot(page, `more-home-${w}x${h}`);
+
+    // よく使う記録
+    await page.click('#add');
+    const quick = page.locator('#quick-list button:visible');
+    const names = (await quick.allTextContents()).map(s => s.replace(/\s+/g, ''));
+    check(`[${L}] よく使う記録が、多い順に出る（1回だけ・自動・古いものは出ない）`, names.join() === ['コーヒー150円', '見本スーパー1,840円', '乗りもの640円'].slice(0, w === 320 ? 2 : 3).join(), names.join());
+    check(`[${L}] よく使う記録は 56px 以上`, await quick.evaluateAll(b => b.every(x => x.offsetHeight >= 56)));
+    await measure(page, L + ' よく使う'); await noSide(page, L + ' よく使う'); await shot(page, `quick-${w}x${h}`);
+    await type(page, 99); await page.click('#keypad .plus'); await quick.first().click();
+    check(`[${L}] おすと入るだけで、まだ保存しない`, await text(page, '#amount') === '150円' && await text(page, '#formula') === '' && await page.inputValue('#memo') === 'コーヒー' && (await stored(page)).items.length === 14);
+    await page.click('[data-kind=in]');
+    check(`[${L}] 入ったお金には、使ったお金のものを出さない`, await page.isHidden('#quick'));
+    await page.click('[data-kind=out]'); await quick.first().click(); await page.click('#save'); await page.waitForSelector('#home:not([hidden])');
+    check(`[${L}] 保存すると、今日の分が1件ふえる`, (await stored(page)).items.filter(x => x.memo === 'コーヒー' && x.date === '2026-12-20' && x.amount === 150).length === 1);
+    await page.locator('#days .item').first().click();
+    check(`[${L}] 直すときは出さない`, await page.isHidden('#quick'));
+    await page.click('#entry .back'); await page.waitForSelector('#home:not([hidden])');
+
+    // さがす
+    await page.click('#open-search');
+    check(`[${L}] すぐ打てる・何でさがせるか書いてある`, await page.evaluate(() => document.activeElement.id) === 'search-word' && (await text(page, '#search-result')).includes('種類、金額'));
+    const find = async s => { await page.fill('#search-word', s); return page.locator('#search-items .item').count(); };
+    check(`[${L}] ひらがなでも、カタカナのメモが見つかる`, await find('こーひー') === 4 && (await text(page, '#search-result')).startsWith('4件ありました。使ったお金は、合わせて 600円'));
+    await measure(page, L + ' さがす'); await noSide(page, L + ' さがす'); await shot(page, `search-${w}x${h}`);
+    check(`[${L}] 種類・金額・2つの言葉でさがせる`, await find('乗りもの') === 2 && await find('1,840円') === 2 && await find('１８４０') === 2 && await find('食べもの　見本') === 2);
+    check(`[${L}] 前の年のものも、年を付けて出る・記号はそのまま文字で出る`, await find('abc') === 1 && (await text(page, '#search-items')).includes('2025年8月8日') && await page.locator('#search-items b').count() === 0);
+    check(`[${L}] 入ったお金も見つかる`, await find('給料') === 1 && (await text(page, '#search-result')).includes('入ったお金は、合わせて 200,000円'));
+    check(`[${L}] ないときは、次にすることを書く`, await find('.*') === 0 && (await text(page, '#search-result')).includes('見つかりませんでした'));
+    await shot(page, `search-none-${w}x${h}`);
+    await find('abc'); await page.click('#search-items .item'); await type(page, 1); await page.click('#save'); await page.waitForSelector('#search:not([hidden])');
+    check(`[${L}] 直したら、さがした画面にもどって知らせる`, (await text(page, '#search-notice')).includes('50,001円 に直しました') && (await text(page, '#search-items')).includes('50,001円') && await page.inputValue('#search-word') === 'abc');
+    await page.click('#search-items .item'); await page.click('#remove'); await page.click('#dialog-ok'); await page.waitForSelector('#search:not([hidden])');
+    check(`[${L}] 消したら、結果からも消える`, await page.locator('#search-items .item').count() === 0 && (await text(page, '#search-notice')).includes('消しました'));
+    await page.click('#search .back'); await page.waitForSelector('#home:not([hidden])');
+    check(`[${L}] もどると、前に見ていた月のまま`, await text(page, '#month-title') === '2026年12月');
+
+    // 1年のまとめ
+    await page.click('#open-year');
+    check(`[${L}] 1年の合計が合う`, await text(page, '#year-spent') === '131,213円' && await text(page, '#year-balance') === '68,787円', await text(page, '#year-spent') + await text(page, '#year-balance'));
+    check(`[${L}] 最初の記録の月から今月までが出る`, await page.locator('#year-months button').count() === 10 && (await text(page, '#year-months button:nth-child(10)')).startsWith('12月（今月）67,659円') && (await text(page, '#year-months button:nth-child(2)')).includes('4月記録なし'), await text(page, '#year-months'));
+    check(`[${L}] 棒の長さが、金額のとおり`, await page.evaluate(() => { const b = [...document.querySelectorAll('.month-bar')].map(x => x.getBoundingClientRect().width); return Math.abs(b[8] / b[9] - 62000 / 67659) < 0.01 && b[1] === 0; }));
+    await measure(page, L + ' 1年'); await noSide(page, L + ' 1年'); await shot(page, `year-${w}x${h}`, { fullPage: true });
+    check(`[${L}] 記録のない先の年・前の年へは行けない`, await page.isDisabled('#next-year') && await page.isDisabled('#prev-year'));
+    await page.evaluate(() => Store.save({ kind: 'out', amount: 10, cat: 'food', date: '2024-05-05', memo: 'とても長い名前のお店でも、2行までで止まって、ほかをじゃましない' })); await page.click('#year .back'); await page.click('#open-year'); await page.click('#prev-year');
+    check(`[${L}] 記録のない年は、ないと書く`, await text(page, '#year-hint') === 'この年の記録は、ありません。' && await text(page, '#year-spent') === '0円');
+    await page.click('#next-year'); await page.click('#year-months button:nth-child(1)'); await page.waitForSelector('#home:not([hidden])');
+    check(`[${L}] 月をおすと、その月が出る`, await text(page, '#month-title') === '2026年3月' && await text(page, '#spent') === '1,554円');
+    await page.click('#open-search'); await page.goBack(); await page.waitForSelector('#home:not([hidden])');
+    check(`[${L}] スマホの「もどる」でも、最初の画面へ`, await page.isHidden('#search'));
+    check(`[${L}] エラーなし`, errors.length === 0, errors.join());
+    await ctx.close();
+  }
+
   // ===== 記録がたくさんあるとき・使いすぎ・パソコン =====
-  {
+  if (part(4)) {
     const { ctx, page } = await newPage(browser);
     const now = new Date(); const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
     const cats = ['food', 'daily', 'move', 'home', 'phone', 'health', 'fun', 'unknown-id'];
     await seed(page, { version: 1, budget: 50000, items: Array.from({ length: 5000 }, (_, i) => item('n' + i, i < 60 ? `${ym}-${String(i % 28 + 1).padStart(2, '0')}` : `20${10 + i % 15}-05-05`, 99999 - i * 7, cats[i % 8], { memo: i % 3 ? '' : '見本の店' })) });
     const t = Date.now(); await page.goto(URL_); await page.waitForSelector('.item'); const ms = Date.now() - t;
     check('[家計簿4] 5000件あっても2秒以内に出る', ms < 2000, ms + 'ms');
+    await page.click('#open-search'); const t2 = Date.now(); await page.fill('#search-word', '見本'); const ms2 = Date.now() - t2;
+    check('[家計簿4] たくさん見つかっても、50件ずつ、すぐ出る', ms2 < 1000 && await page.locator('#search-items .item').count() === 50, ms2 + 'ms');
+    await page.click('#search-more'); check('[家計簿4] つづきを見られる', await page.locator('#search-items .item').count() === 100);
+    await page.locator('#search-items .item').nth(80).click(); await page.click('#entry .back'); await page.waitForSelector('#search:not([hidden])');
+    check('[家計簿4] 見てもどると、同じ場所', await page.evaluate(() => scrollY > 2000));
+    await page.click('#search .back'); await page.waitForSelector('#home:not([hidden])');
     check('[家計簿4] 使いすぎを言葉でも知らせる', (await text(page, '#budget-text')).includes('多く使っています'));
     await measure(page, '家計簿4 たくさん'); await noSide(page, '家計簿4 たくさん');
     await shot(page, 'many');

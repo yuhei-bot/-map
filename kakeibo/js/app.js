@@ -13,6 +13,7 @@
     var leaving = false;   // 確認がすんだので、そのまま戻ってよい
     var closeDialog = null;
     var from = 'home';     // いまの画面を、どの画面から開いたか
+    var filled = false;    // レシートや前の記録から、中身を入れてあるか（「よく使う記録」をまちがっておすと消えるので、出さない）
     var day = '';          // カレンダーでえらんでいる日
     var calc = { parts: [], cur: 0 }; // 足し算：もう足した金額と、いま打っている金額
 
@@ -30,6 +31,8 @@
         if (text !== undefined) e.textContent = text;
         return e;
     }
+    // 行が変わるときは、言葉のまとまりごとに次の行へ送る
+    function phrases(box, list) { box.replaceChildren.apply(box, list.filter(Boolean).map(function (t) { return el('span', 'phrase', t); })); }
     function icon(text) { var e = el('span', 'icon', text); e.setAttribute('aria-hidden', 'true'); return e; }
     function press(btn, on) { btn.setAttribute('aria-pressed', on ? 'true' : 'false'); }
     function sum(list) { return list.reduce(function (t, x) { return t + x.amount; }, 0); }
@@ -144,9 +147,9 @@
             var rest = data.budget - spent;
             $('budget-box').className = rest < 0 ? 'over' : '';
             $('budget-bar').style.width = Math.min(100, spent / data.budget * 100) + '%';
-            $('budget-text').textContent = rest < 0
-                ? '決めた金額より ' + yen(-rest) + ' 多く使っています'
-                : 'あと ' + yen(rest) + ' 使えます（決めた金額は ' + yen(data.budget) + '）';
+            phrases($('budget-text'), rest < 0
+                ? ['決めた金額より ', yen(-rest) + ' 多く使っています']
+                : ['あと ' + yen(rest) + ' 使えます', '（決めた金額は ' + yen(data.budget) + '）']);
         }
         renderIncome('', income, spent);
         $('more').hidden = !data.items.length;
@@ -181,7 +184,7 @@
             spent = sum(items.filter(function (x) { return x.kind === 'out' && x.date.slice(0, 7) === month && x.date.slice(8) <= today; }));
         }
         var diff = spent - sum(prev);
-        $('compare').textContent = (isNow ? '先月の同じころ' : '前の月') + (diff === 0 ? 'と同じです' : 'より ' + yen(Math.abs(diff)) + (diff > 0 ? ' 多いです' : ' 少ないです'));
+        phrases($('compare'), [(isNow ? '先月の同じころ' : '前の月') + (diff === 0 ? 'と同じです' : 'より '), diff && yen(Math.abs(diff)) + (diff > 0 ? ' 多いです' : ' 少ないです')]);
     }
 
     // 書き出しをすすめる：一度もなければ使い始めて14日、あれば30日たって新しい記録があるとき
@@ -338,9 +341,9 @@
         }).map(function (s) { return s.item; });
         var used = sum(hits.filter(function (x) { return x.kind === 'out'; })), got = sum(hits.filter(function (x) { return x.kind === 'in'; }));
         $('search-result').className = hits.length ? 'strong' : '';
-        $('search-result').textContent = !words.length ? 'お店の名前などのメモ、種類、金額でさがせます。'
-            : !hits.length ? '見つかりませんでした。短い言葉か、ほかの言葉でためしてください。'
-            : hits.length.toLocaleString('ja-JP') + '件ありました。' + (used ? '使ったお金は、合わせて ' + yen(used) + '。' : '') + (got ? '入ったお金は、合わせて ' + yen(got) + '。' : '');
+        phrases($('search-result'), !words.length ? ['お店の名前などのメモ、種類、金額でさがせます。']
+            : !hits.length ? ['見つかりませんでした。', '短い言葉か、ほかの言葉でためしてください。']
+            : [hits.length.toLocaleString('ja-JP') + '件ありました。', used && '使ったお金は、合わせて ' + yen(used) + '。', got && '入ったお金は、合わせて ' + yen(got) + '。']);
         var box = document.createDocumentFragment(), date = '';
         hits.slice(0, search.limit).forEach(function (x) {
             if (x.date !== date) { date = x.date; box.append(el('h2', 'day', Number(date.slice(0, 4)) + '年' + dayName(date))); }
@@ -409,6 +412,7 @@
             ? { id: item.id, kind: item.kind, amount: item.amount, cat: item.cat, date: item.date, memo: item.memo }
             : { id: '', kind: 'out', amount: 0, cat: '', date: date || daysAgo(0), memo: '' };
         calc = { parts: [], cur: draft.amount };
+        filled = false;
         original = JSON.stringify(draft);
         $('monthly').checked = false;
         $('monthly-row').hidden = !!item;
@@ -429,7 +433,7 @@
     // よく使う記録：この60日に2回以上、同じ中身で書いたもの。多い順に3つまで。設定はいらない
     function renderQuick() {
         var groups = {}, since = daysAgo(60);
-        if (!draft.id) readSafely().items.forEach(function (x) {
+        if (!draft.id && !filled) readSafely().items.forEach(function (x) {
             if (x.kind !== draft.kind || x.date < since || isAuto(x)) return;
             var c = Store.category(x.kind, x.cat);
             if (c.off) return;
@@ -574,6 +578,8 @@
         ask({ title: '直した中身は保存していません', body: '直す前の中身で、今日の分を作ります。', ok: '今日の分を作る', cancel: 'やめる' }).then(function (yes) { if (yes) fill(); });
         function fill() {
             prepareEntry(null);
+            filled = true;
+            renderQuick();
             Object.assign(draft, { kind: was.kind, amount: was.amount, cat: was.cat, memo: was.memo });
             calc.cur = was.amount;
             $('memo').value = draft.memo;
@@ -672,6 +678,8 @@
     }
     function fillFromReceipt(r, cat) {
         prepareEntry(null);
+        filled = true;
+        renderQuick();
         Object.assign(draft, { amount: r.total, cat: cat ? cat.id : '', date: r.date || draft.date, memo: r.store });
         calc.cur = r.total;
         $('memo').value = draft.memo;

@@ -454,7 +454,10 @@ const part = n => !process.env.PART || process.env.PART.split(',').includes(Stri
       await page.click('#save'); await page.waitForSelector('#home:not([hidden])');
       check(`[${L}] 保存できる`, (await stored(page)).items.map(x => [x.amount, x.memo, x.date].join()).join() === `1280,見本スーパー,${date}`);
 
+      await page.evaluate(() => { for (let i = 0; i < 2; i++) Store.save({ kind: 'out', amount: 150, cat: 'food', date: Store.dateText(new Date()), memo: 'コーヒー' }); });
+      await page.click('#add'); const usual = await page.isVisible('#quick'); await page.click('#entry .back'); await page.waitForSelector('#home:not([hidden])');
       await page.click('#open-receipt'); await pick(); await page.waitForSelector('#entry:not([hidden])');
+      check(`[${L}] 読んだあとは「よく使う記録」を出さない（おすと、読んだ中身が消えるため）`, usual && await page.isHidden('#quick'));
       check(`[${L}] 同じレシートを2回読むと知らせる`, (await text(page, '#receipt-note')).includes('もうあります'));
       await page.click('#entry .back'); await page.waitForSelector('#dialog[open]');
       check(`[${L}] 保存しないで戻ろうとすると、確かめる`, (await text(page, '#dialog-title')).includes('書きかけ'));
@@ -532,6 +535,10 @@ const part = n => !process.env.PART || process.env.PART.split(',').includes(Stri
     await page.locator('#days .item').first().click();
     check(`[${L}] 直すときは出さない`, await page.isHidden('#quick'));
     await page.click('#entry .back'); await page.waitForSelector('#home:not([hidden])');
+
+    await page.locator('#days .item').first().click(); await page.click('#again');
+    check(`[${L}] 「同じものを今日の分として」のときも出さない`, await page.isHidden('#quick') && await text(page, '#amount') === '150円');
+    await page.click('#entry .back'); await page.click('#dialog-ok'); await page.waitForSelector('#home:not([hidden])');
 
     // さがす
     await page.click('#open-search');

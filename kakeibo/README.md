@@ -2,6 +2,13 @@
 
 金額を入れて、何に使ったかをえらぶだけの家計簿です。現場マップとは別のアプリで、記録も混ざりません。
 
+<img src="portfolio/cover.png" alt="かんたん家計簿の表紙。今月使った金額と、あと使える金額が見える" width="280">
+
+- さわってみる：https://yuhei-bot.github.io/-map/kakeibo/ （スマホで開くのがおすすめです）
+- 動画（約67秒）：[portfolio/kakeibo-demo.mp4](portfolio/kakeibo-demo.mp4)
+- 説明書：[portfolio/つかいかた.pdf](portfolio/つかいかた.pdf)
+- くわしい紹介：[portfolio/紹介文.md](portfolio/紹介文.md)
+
 - 使ったお金・入ったお金を記録する、直す、消す
 - 月ごとの合計、何に使ったか、あと何円使えるか
 - 先月とのくらべっこ、毎月同じ支払いの自動記録、同じものをもう一度記録

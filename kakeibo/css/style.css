@@ -91,6 +91,7 @@ main > *, section > * { min-width: 0; }
 .fill { height: 100%; min-width: 3px; background: var(--main); border-radius: 7px; }
 .over .fill { background: var(--danger); }
 .over .strong, .over .rest { color: var(--danger); }
+.phrase { display: inline-block; white-space: pre-wrap; }
 .pairs { border-top: 1px solid var(--border); padding-top: 8px; }
 .pairs div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; }
 .pairs dd { font-weight: 700; }
@@ -137,6 +138,16 @@ main > *, section > * { min-width: 0; }
 .cats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .cats .btn { word-break: keep-all; min-height: 68px; padding: 2px 4px; font-size: 16px; line-height: 1.2; letter-spacing: -0.01em; }
 .cats .icon { display: block; font-size: 24px; line-height: 1.2; }
+.quick { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin-top: 4px; }
+.quick .btn { min-width: 0; min-height: 56px; padding: 4px 6px; font-size: 16px; background: var(--main-soft); border-color: var(--main); }
+.quick .btn > span { display: block; }
+.quick .btn .name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } /* 長い名前は2行まで */
+.quick .yen { font-variant-numeric: tabular-nums; }
+/* 1年のまとめ：いちばん多い月を、はばいっぱいにする */
+.month-row { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; align-items: center; width: 100%; min-height: 56px; margin-top: 8px; text-align: left; border-width: 1px; }
+.month-row .yen { text-align: right; font-variant-numeric: tabular-nums; }
+.month-bar { grid-column: 1 / -1; justify-self: start; height: 12px; background: var(--main); border-radius: 0 4px 4px 0; }
+#search .day { font-size: 16px; }
 .hidden-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .check-row { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 12px; font-weight: 700; border: 2px solid var(--border); border-radius: 10px; cursor: pointer; }
@@ -173,4 +184,5 @@ dialog::backdrop { background: #374151; }
     .cats { gap: 6px; }
     .cats .btn { padding: 2px 0; }
     .big, .amount { font-size: 32px; }
+    .quick .btn:nth-child(3) { display: none; } /* せまい画面では2つまで */
 }

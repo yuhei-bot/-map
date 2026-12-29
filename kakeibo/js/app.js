@@ -1,9 +1,9 @@
-/* 画面の動き。画面は4つ：home（まとめと一覧）・entry（記録する）・settings（設定）・cats-view（種類を変える）
+/* 画面の動き。画面は6つ：home（まとめと一覧）・entry（記録する）・search（さがす）・year（1年のまとめ）・settings（設定）・cats-view（種類を変える）
    スマホの「もどる」でも戻れるように、画面を開くたびに履歴を1つ足す */
 (function () {
     'use strict';
     var $ = function (id) { return document.getElementById(id); };
-    var VIEWS = ['home', 'entry', 'settings', 'cats-view'];
+    var VIEWS = ['home', 'entry', 'search', 'year', 'settings', 'cats-view'];
     var SAVE_ERROR = 'スマホの空きが足りないか、保存が止められています。いらない写真などを消すか、「プライベート」ではないふつうの画面で開いて、もう一度おしてください。';
 
     var current = 'home';
@@ -12,6 +12,8 @@
     var original = '';     // 開いたときの中身（書きかけかどうかを見分ける）
     var leaving = false;   // 確認がすんだので、そのまま戻ってよい
     var closeDialog = null;
+    var from = 'home';     // いまの画面を、どの画面から開いたか
+    var filled = false;    // レシートや前の記録から、中身を入れてあるか（「よく使う記録」をまちがっておすと消えるので、出さない）
     var day = '';          // カレンダーでえらんでいる日
     var calc = { parts: [], cur: 0 }; // 足し算：もう足した金額と、いま打っている金額
 
@@ -29,6 +31,8 @@
         if (text !== undefined) e.textContent = text;
         return e;
     }
+    // 行が変わるときは、言葉のまとまりごとに次の行へ送る
+    function phrases(box, list) { box.replaceChildren.apply(box, list.filter(Boolean).map(function (t) { return el('span', 'phrase', t); })); }
     function icon(text) { var e = el('span', 'icon', text); e.setAttribute('aria-hidden', 'true'); return e; }
     function press(btn, on) { btn.setAttribute('aria-pressed', on ? 'true' : 'false'); }
     function sum(list) { return list.reduce(function (t, x) { return t + x.amount; }, 0); }
@@ -54,9 +58,11 @@
     function tell(title, body) { return ask({ title: title, body: body, ok: 'わかりました' }); }
 
     function notice(text, bad) {
-        $('notice').textContent = text || '';
-        $('notice').className = 'notice' + (bad ? ' bad' : '');
-        $('notice').hidden = !text;
+        [$('notice'), $('search-notice')].forEach(function (n) { // さがす画面から直したときは、そちらに出す
+            n.textContent = text || '';
+            n.className = 'notice' + (bad ? ' bad' : '');
+            n.hidden = !text;
+        });
     }
 
     // ---------- 画面の切りかえ ----------
@@ -64,12 +70,14 @@
         current = view;
         VIEWS.forEach(function (v) { $(v).hidden = v !== view; });
         if (view === 'home') renderHome();
+        if (view === 'search') loadSearch();
+        if (view === 'year') renderYear();
         if (view === 'settings') renderSettings();
         if (view === 'cats-view') renderCats();
-        window.scrollTo(0, 0);
+        window.scrollTo(0, view === 'search' ? search.scroll : 0);
         if (view !== 'home') $(view + '-title').focus({ preventScroll: true });
     }
-    function open(view) { history.pushState({ view: view }, ''); show(view); }
+    function open(view) { from = current; history.pushState({ view: view }, ''); show(view); }
     function isDirty() { return current === 'entry' && JSON.stringify(draft) !== original; }
     function leave() { leaving = true; history.back(); }
 
@@ -139,14 +147,12 @@
             var rest = data.budget - spent;
             $('budget-box').className = rest < 0 ? 'over' : '';
             $('budget-bar').style.width = Math.min(100, spent / data.budget * 100) + '%';
-            $('budget-text').textContent = rest < 0
-                ? '決めた金額より ' + yen(-rest) + ' 多く使っています'
-                : 'あと ' + yen(rest) + ' 使えます（決めた金額は ' + yen(data.budget) + '）';
+            phrases($('budget-text'), rest < 0
+                ? ['決めた金額より ', yen(-rest) + ' 多く使っています']
+                : ['あと ' + yen(rest) + ' 使えます', '（決めた金額は ' + yen(data.budget) + '）']);
         }
-        $('income-box').hidden = !ins.length;
-        $('income').textContent = yen(income);
-        $('balance-label').textContent = income >= spent ? 'のこったお金' : '足りないお金';
-        $('balance').textContent = yen(Math.abs(income - spent));
+        renderIncome('', income, spent);
+        $('more').hidden = !data.items.length;
 
         renderCalendar(items);
         renderLimits(outs, month === thisMonth);
@@ -156,8 +162,15 @@
         $('first-tip').hidden = data.items.length > 0 || installed || !matchMedia('(pointer: coarse)').matches;
         $('breakdown').hidden = !outs.length;
         $('history').hidden = !items.length;
-        renderBreakdown(outs, spent);
+        renderBreakdown('', outs, spent);
         renderDays(items);
+    }
+
+    function renderIncome(prefix, income, spent) {
+        $(prefix + 'income-box').hidden = !income;
+        $(prefix + 'income').textContent = yen(income);
+        $(prefix + 'balance-label').textContent = income >= spent ? 'のこったお金' : '足りないお金';
+        $(prefix + 'balance').textContent = yen(Math.abs(income - spent));
     }
 
     // 今月は「先月の同じ日まで」とくらべる（月の途中で、先月まるごととくらべても意味がないため）
@@ -171,7 +184,7 @@
             spent = sum(items.filter(function (x) { return x.kind === 'out' && x.date.slice(0, 7) === month && x.date.slice(8) <= today; }));
         }
         var diff = spent - sum(prev);
-        $('compare').textContent = (isNow ? '先月の同じころ' : '前の月') + (diff === 0 ? 'と同じです' : 'より ' + yen(Math.abs(diff)) + (diff > 0 ? ' 多いです' : ' 少ないです'));
+        phrases($('compare'), [(isNow ? '先月の同じころ' : '前の月') + (diff === 0 ? 'と同じです' : 'より '), diff && yen(Math.abs(diff)) + (diff > 0 ? ' 多いです' : ' 少ないです')]);
     }
 
     // 書き出しをすすめる：一度もなければ使い始めて14日、あれば30日たって新しい記録があるとき
@@ -266,11 +279,12 @@
         return li;
     }
 
-    function renderBreakdown(outs, total) {
+    function renderBreakdown(prefix, outs, total) {
+        var ul = $(prefix + 'breakdown-list');
         var rows = Store.cats('out').map(function (c) {
             return { cat: c, amount: sum(outs.filter(function (x) { return Store.category('out', x.cat) === c; })) };
         }).filter(function (r) { return r.amount > 0; }).sort(function (a, b) { return b.amount - a.amount; });
-        $('breakdown-list').replaceChildren.apply($('breakdown-list'), rows.map(function (r) {
+        ul.replaceChildren.apply(ul, rows.map(function (r) {
             var pct = r.amount / total * 100;
             return barRow(r.cat, yen(r.amount), pct < 1 ? '1%より少ない' : Math.round(pct) + '%', pct);
         }));
@@ -300,9 +314,90 @@
         if (x.memo) what.append(el('span', 'memo', x.memo));
         if (isAuto(x)) what.append(el('span', 'memo', '毎月の自動記録'));
         b.append(icon(c.icon), what, el('span', 'yen ' + x.kind, (x.kind === 'in' ? '入った ' : '') + yen(x.amount)));
-        b.onclick = function () { prepareEntry(x); open('entry'); };
+        b.onclick = function () { search.scroll = window.scrollY; prepareEntry(x); open('entry'); };
         return b;
     }
+
+    // ---------- 前の記録をさがす ----------
+    var PAGE = 50;
+    var search = { items: [], limit: PAGE, scroll: 0 };
+    // 全角と半角、大文字と小文字、カタカナとひらがなのちがいを気にせずさがす
+    function plain(s) {
+        return s.normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0x60); });
+    }
+    function loadSearch() { // 開くたびに読む。1文字ごとには読まない
+        search.items = readSafely().items.map(function (x) {
+            return { item: x, text: plain(x.memo + ' ' + Store.category(x.kind, x.cat).name) };
+        }).sort(function (a, b) { return a.item.date !== b.item.date ? (a.item.date < b.item.date ? 1 : -1) : b.item.createdAt - a.item.createdAt; });
+        renderSearch();
+    }
+    function renderSearch() {
+        var words = plain($('search-word').value).split(/\s+/).filter(Boolean);
+        var hits = !words.length ? [] : search.items.filter(function (s) {
+            return words.every(function (w) {
+                var n = w.replace(/[,円¥]/g, '');
+                return s.text.indexOf(w) >= 0 || (/^\d+$/.test(n) && s.item.amount === Number(n));
+            });
+        }).map(function (s) { return s.item; });
+        var used = sum(hits.filter(function (x) { return x.kind === 'out'; })), got = sum(hits.filter(function (x) { return x.kind === 'in'; }));
+        $('search-result').className = hits.length ? 'strong' : '';
+        phrases($('search-result'), !words.length ? ['お店の名前などのメモ、種類、金額でさがせます。']
+            : !hits.length ? ['見つかりませんでした。', '短い言葉か、ほかの言葉でためしてください。']
+            : [hits.length.toLocaleString('ja-JP') + '件ありました。', used && '使ったお金は、合わせて ' + yen(used) + '。', got && '入ったお金は、合わせて ' + yen(got) + '。']);
+        var box = document.createDocumentFragment(), date = '';
+        hits.slice(0, search.limit).forEach(function (x) {
+            if (x.date !== date) { date = x.date; box.append(el('h2', 'day', Number(date.slice(0, 4)) + '年' + dayName(date))); }
+            box.append(itemButton(x));
+        });
+        $('search-items').replaceChildren(box);
+        $('search-more').hidden = hits.length <= search.limit;
+    }
+    $('search-word').addEventListener('input', function () { search.limit = PAGE; notice(''); renderSearch(); });
+    $('search-word').addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing) this.blur(); });
+    $('search-more').onclick = function () { search.limit += PAGE; renderSearch(); };
+    $('open-search').onclick = function () {
+        notice('');
+        $('search-word').value = '';
+        search.limit = PAGE;
+        search.scroll = 0;
+        open('search');
+        $('search-word').focus();
+    };
+
+    // ---------- 1年のまとめ ----------
+    var year = '';
+    function renderYear() {
+        var data = readSafely(), now = daysAgo(0).slice(0, 7);
+        var years = data.items.map(function (x) { return x.date.slice(0, 4); }).concat(now.slice(0, 4)).sort();
+        var items = data.items.filter(function (x) { return x.date.slice(0, 4) === year; });
+        var outs = items.filter(function (x) { return x.kind === 'out'; });
+        var spent = sum(outs);
+        $('year-name').textContent = year + '年';
+        $('prev-year').disabled = year <= years[0];
+        $('next-year').disabled = year >= years[years.length - 1];
+        $('year-spent').textContent = yen(spent);
+        renderIncome('year-', sum(items.filter(function (x) { return x.kind === 'in'; })), spent);
+        var months = []; // 最初に記録のある月から、今月まで
+        for (var i = 1; i <= 12; i++) {
+            var m = year + '-' + String(i).padStart(2, '0'), list = items.filter(function (x) { return x.date.slice(0, 7) === m; });
+            if (list.length || (months.length && m <= now)) months.push({ month: m, count: list.length, used: sum(list.filter(function (x) { return x.kind === 'out'; })) });
+        }
+        $('year-hint').textContent = months.length ? '月をおすと、その月の中身が見られます。' : 'この年の記録は、ありません。';
+        var max = Math.max.apply(null, months.map(function (r) { return r.used; }));
+        $('year-months').replaceChildren.apply($('year-months'), months.map(function (r) {
+            var b = el('button', 'btn month-row'), bar = el('span', 'month-bar');
+            b.type = 'button';
+            b.append(el('span', '', Number(r.month.slice(5)) + '月' + (r.month === now ? '（今月）' : '')), el('span', 'yen', r.count ? yen(r.used) : '記録なし'), bar);
+            bar.style.width = r.used ? 'max(3px, ' + r.used / max * 100 + '%)' : '0';
+            b.onclick = function () { month = r.month; history.back(); };
+            return b;
+        }));
+        $('year-breakdown').hidden = !outs.length;
+        renderBreakdown('year-', outs, spent);
+    }
+    $('prev-year').onclick = function () { year = String(Number(year) - 1); renderYear(); };
+    $('next-year').onclick = function () { year = String(Number(year) + 1); renderYear(); };
+    $('open-year').onclick = function () { notice(''); year = month.slice(0, 4); open('year'); };
 
     $('prev-month').onclick = function () { notice(''); month = shiftMonth(month, -1); renderHome(); };
     $('next-month').onclick = function () { notice(''); month = shiftMonth(month, 1); renderHome(); };
@@ -317,6 +412,7 @@
             ? { id: item.id, kind: item.kind, amount: item.amount, cat: item.cat, date: item.date, memo: item.memo }
             : { id: '', kind: 'out', amount: 0, cat: '', date: date || daysAgo(0), memo: '' };
         calc = { parts: [], cur: draft.amount };
+        filled = false;
         original = JSON.stringify(draft);
         $('monthly').checked = false;
         $('monthly-row').hidden = !!item;
@@ -330,8 +426,39 @@
         error('amount', '');
         error('cat', '');
         renderEntry();
+        renderQuick();
         document.querySelector('#entry main').scrollTop = 0;
         requestAnimationFrame(function () { document.querySelector('#entry main').scrollTop = 0; });
+    }
+    // よく使う記録：この60日に2回以上、同じ中身で書いたもの。多い順に3つまで。設定はいらない
+    function renderQuick() {
+        var groups = {}, since = daysAgo(60);
+        if (!draft.id && !filled) readSafely().items.forEach(function (x) {
+            if (x.kind !== draft.kind || x.date < since || isAuto(x)) return;
+            var c = Store.category(x.kind, x.cat);
+            if (c.off) return;
+            var k = JSON.stringify([c.id, x.amount, x.memo]);
+            var g = groups[k] = groups[k] || { cat: c, amount: x.amount, memo: x.memo, count: 0, last: '' };
+            g.count++;
+            if (x.date > g.last) g.last = x.date;
+        });
+        var list = Object.keys(groups).map(function (k) { return groups[k]; }).filter(function (g) { return g.count > 1; })
+            .sort(function (a, b) { return b.count - a.count || (a.last < b.last ? 1 : -1); }).slice(0, 3);
+        $('quick').hidden = !list.length;
+        $('quick-list').replaceChildren.apply($('quick-list'), list.map(function (g) {
+            var b = el('button', 'btn'), name = el('span', 'name', g.memo || g.cat.name);
+            b.type = 'button';
+            b.append(name, el('span', 'yen', yen(g.amount)));
+            b.onclick = function () { // 入れるだけ。保存は、人が見てからおす
+                Object.assign(draft, { amount: g.amount, cat: g.cat.id, memo: g.memo });
+                calc = { parts: [], cur: g.amount };
+                $('memo').value = g.memo;
+                error('amount', '');
+                error('cat', '');
+                renderEntry();
+            };
+            return b;
+        }));
     }
     function error(which, text) { $(which + '-error').textContent = text; $(which + '-error').hidden = !text; }
 
@@ -410,6 +537,7 @@
             draft.cat = '';
             error('cat', '');
             renderEntry();
+            renderQuick();
         };
     });
     $('today').onclick = function () { draft.date = daysAgo(0); renderDate(); };
@@ -437,7 +565,7 @@
         try { item = Store.save(Object.assign({}, draft, { memo: draft.memo.trim() }), $('monthly').checked); }
         catch (e) { tell('保存できませんでした', SAVE_ERROR); return; }
         if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () { });
-        month = item.date.slice(0, 7);
+        if (from !== 'search') month = item.date.slice(0, 7);
         notice('✓ ' + dayName(item.date) + '　' + Store.category(item.kind, item.cat).name + ' ' + yen(item.amount) + (draft.id ? ' に直しました' : ' を記録しました') +
             ($('monthly').checked ? '。これからも毎月' + Number(item.date.slice(8)) + '日に、自動で記録します' : ''));
         if ($('monthly').checked) try { Store.applyRepeats(daysAgo(0)); } catch (e) { /* 次に開いたときに、もう一度入れる */ }
@@ -450,6 +578,8 @@
         ask({ title: '直した中身は保存していません', body: '直す前の中身で、今日の分を作ります。', ok: '今日の分を作る', cancel: 'やめる' }).then(function (yes) { if (yes) fill(); });
         function fill() {
             prepareEntry(null);
+            filled = true;
+            renderQuick();
             Object.assign(draft, { kind: was.kind, amount: was.amount, cat: was.cat, memo: was.memo });
             calc.cur = was.amount;
             $('memo').value = draft.memo;
@@ -548,6 +678,8 @@
     }
     function fillFromReceipt(r, cat) {
         prepareEntry(null);
+        filled = true;
+        renderQuick();
         Object.assign(draft, { amount: r.total, cat: cat ? cat.id : '', date: r.date || draft.date, memo: r.store });
         calc.cur = r.total;
         $('memo').value = draft.memo;

@@ -39,6 +39,10 @@
                 <div><dt id="balance-label"></dt><dd id="balance"></dd></div>
             </dl>
         </section>
+        <div id="more" class="two" hidden>
+            <button type="button" id="open-search" class="btn"><span aria-hidden="true">🔍</span> さがす</button>
+            <button type="button" id="open-year" class="btn"><span aria-hidden="true">📊</span> 1年のまとめ</button>
+        </div>
         <section id="backup-tip" class="card" hidden>
             <p id="backup-text" class="strong"></p>
             <div class="two">
@@ -99,6 +103,10 @@
     </header>
     <main>
         <p id="receipt-note" class="notice" role="status" hidden></p>
+        <section id="quick" hidden>
+            <h2 class="sub" id="quick-title">よく使う記録（おすと入ります）</h2>
+            <div id="quick-list" class="quick" role="group" aria-labelledby="quick-title"></div>
+        </section>
         <p class="amount" role="status"><span id="formula" class="formula"></span><span id="amount"></span></p>
         <div id="keypad" class="keypad" role="group" aria-label="金額を入れるボタン"></div>
         <p id="amount-error" class="error" role="alert" hidden></p>
@@ -125,6 +133,55 @@
         <button type="button" id="remove" class="btn danger wide" hidden>この記録を消す</button>
     </main>
     <footer class="foot"><button type="button" id="save" class="btn main"></button></footer>
+</div>
+
+<!-- 前の記録をさがす -->
+<div id="search" class="view" hidden>
+    <header class="bar">
+        <h1 id="search-title" tabindex="-1">記録をさがす</h1>
+        <button type="button" class="btn back">もどる</button>
+    </header>
+    <main>
+        <p id="search-notice" class="notice" role="status" hidden></p>
+        <label class="field">さがす言葉
+            <input type="text" id="search-word" maxlength="50" autocomplete="off" enterkeyhint="search">
+        </label>
+        <p id="search-result" role="status"></p>
+        <div id="search-items"></div>
+        <button type="button" id="search-more" class="btn wide" hidden>つづきを見る</button>
+    </main>
+</div>
+
+<!-- 1年のまとめ -->
+<div id="year" class="view" hidden>
+    <header class="bar">
+        <h1 id="year-title" tabindex="-1">1年のまとめ</h1>
+        <button type="button" class="btn back">もどる</button>
+    </header>
+    <main>
+        <nav class="months" aria-label="年をえらぶ">
+            <button type="button" id="prev-year" class="btn">◀ 前の年</button>
+            <h2 id="year-name"></h2>
+            <button type="button" id="next-year" class="btn">次の年 ▶</button>
+        </nav>
+        <section class="card">
+            <p class="label">この年に使ったお金</p>
+            <p id="year-spent" class="big"></p>
+            <dl id="year-income-box" class="pairs" hidden>
+                <div><dt>入ったお金</dt><dd id="year-income"></dd></div>
+                <div><dt id="year-balance-label"></dt><dd id="year-balance"></dd></div>
+            </dl>
+        </section>
+        <section>
+            <h2>月ごとに使ったお金</h2>
+            <p class="sub" id="year-hint"></p>
+            <div id="year-months"></div>
+        </section>
+        <section id="year-breakdown" hidden>
+            <h2>この年は、何に使った？</h2>
+            <ul id="year-breakdown-list" class="breakdown"></ul>
+        </section>
+    </main>
 </div>
 
 <!-- 設定 -->

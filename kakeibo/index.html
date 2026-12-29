@@ -29,6 +29,11 @@
         <section class="card">
             <p id="spent-label" class="label"></p>
             <p id="spent" class="big"></p>
+            <div id="plus" class="plus" hidden>
+                <p id="plus-lead"></p>
+                <p class="plus-main"><span aria-hidden="true">🎉</span> <span id="plus-amount"></span></p>
+                <p class="sub">記録した分でくらべています。</p>
+            </div>
             <p id="compare" hidden></p>
             <div id="budget-box" hidden>
                 <div class="track" aria-hidden="true"><div id="budget-bar" class="fill"></div></div>
@@ -174,12 +179,20 @@
         </section>
         <section>
             <h2>月ごとに使ったお金</h2>
+            <p id="plus-count" class="strong" hidden></p>
+            <div id="year-chart" class="columns" role="img" hidden></div>
+            <p id="year-chart-note" class="sub" hidden></p>
             <p class="sub" id="year-hint"></p>
             <div id="year-months"></div>
         </section>
         <section id="year-breakdown" hidden>
             <h2>この年は、何に使った？</h2>
-            <ul id="year-breakdown-list" class="breakdown"></ul>
+            <div id="year-pie" class="pie" aria-hidden="true"></div>
+            <ul id="year-pie-list" class="pie-list"></ul>
+            <div id="year-rest" hidden>
+                <h3>のこりの中身</h3>
+                <ul id="year-rest-list" class="pie-list"></ul>
+            </div>
         </section>
     </main>
 </div>

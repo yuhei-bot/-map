@@ -162,7 +162,7 @@
         $('first-tip').hidden = data.items.length > 0 || installed || !matchMedia('(pointer: coarse)').matches;
         $('breakdown').hidden = !outs.length;
         $('history').hidden = !items.length;
-        renderBreakdown('', outs, spent);
+        renderBreakdown(outs, spent);
         renderDays(items);
     }
 
@@ -173,18 +173,43 @@
         $(prefix + 'balance').textContent = yen(Math.abs(income - spent));
     }
 
-    // 今月は「先月の同じ日まで」とくらべる（月の途中で、先月まるごととくらべても意味がないため）
+    // 先月よりいくらプラスか。くらべられないときは出さず、多く使った月も責めない
+    // 今月は「先月の同じ日まで」の使ったお金とくらべる（給料の前は、のこったお金がマイナスに見えるため）
+    // 終わった月は、のこったお金でくらべる。入ったお金の記録がなければ、使ったお金でくらべる
     function renderCompare(items, spent, isNow) {
         var before = shiftMonth(month, -1), today = daysAgo(0).slice(8);
         var prev = items.filter(function (x) { return x.kind === 'out' && x.date.slice(0, 7) === before; });
-        $('compare').hidden = !prev.length;
-        if (!prev.length) return;
+        $('plus').hidden = $('compare').hidden = true;
+        if (!prev.length || month > daysAgo(0).slice(0, 7)) return;
         if (isNow) {
             prev = prev.filter(function (x) { return x.date.slice(8) <= today; });
-            spent = sum(items.filter(function (x) { return x.kind === 'out' && x.date.slice(0, 7) === month && x.date.slice(8) <= today; }));
+            var outs = items.filter(function (x) { return x.kind === 'out' && x.date.slice(0, 7) === month && x.date.slice(8) <= today; });
+            if (!outs.length) return; // まだ何も書いていないのに、ほめない
+            var more = sum(outs) - sum(prev);
+            if (more < 0) plus('先月の同じころより', -more);
+            else plain(more ? ['先月の同じころより ', yen(more) + ' 多く使っています'] : ['先月の同じころと同じです']);
+            return;
         }
-        var diff = spent - sum(prev);
-        phrases($('compare'), [(isNow ? '先月の同じころ' : '前の月') + (diff === 0 ? 'と同じです' : 'より '), diff && yen(Math.abs(diff)) + (diff > 0 ? ' 多いです' : ' 少ないです')]);
+        var rest = monthRest(items, month), was = monthRest(items, before);
+        if (rest === null || was === null) {
+            var diff = spent - sum(prev);
+            plain(diff ? ['前の月より ', yen(Math.abs(diff)) + (diff > 0 ? ' 多く使いました' : ' 少ないです')] : ['前の月と同じです']);
+        } else if (rest > was && rest >= 0) plus('のこったお金が、前の月より', rest - was);
+        else if (rest > was) plain(['前の月より ', yen(rest - was) + ' よくなりました']);
+        else plain(rest < was ? ['のこったお金は、前の月より ', yen(was - rest) + ' 少ないです'] : ['のこったお金は、', '前の月と同じです']);
+
+        function plus(lead, n) {
+            $('plus').hidden = false;
+            $('plus-lead').textContent = lead;
+            phrases($('plus-amount'), [yen(n) + ' ', 'プラス！']);
+        }
+        function plain(list) { $('compare').hidden = false; phrases($('compare'), list); }
+    }
+    // その月の、のこったお金。使ったお金と入ったお金の両方の記録がなければ null
+    function monthRest(items, m) {
+        var list = items.filter(function (x) { return x.date.slice(0, 7) === m; });
+        var ins = list.filter(function (x) { return x.kind === 'in'; });
+        return ins.length && ins.length < list.length ? sum(ins) * 2 - sum(list) : null;
     }
 
     // 書き出しをすすめる：一度もなければ使い始めて14日、あれば30日たって新しい記録があるとき
@@ -279,14 +304,9 @@
         return li;
     }
 
-    function renderBreakdown(prefix, outs, total) {
-        var ul = $(prefix + 'breakdown-list');
-        var rows = Store.cats('out').map(function (c) {
-            return { cat: c, amount: sum(outs.filter(function (x) { return Store.category('out', x.cat) === c; })) };
-        }).filter(function (r) { return r.amount > 0; }).sort(function (a, b) { return b.amount - a.amount; });
-        ul.replaceChildren.apply(ul, rows.map(function (r) {
-            var pct = r.amount / total * 100;
-            return barRow(r.cat, yen(r.amount), pct < 1 ? '1%より少ない' : Math.round(pct) + '%', pct);
+    function renderBreakdown(outs, total) {
+        $('breakdown-list').replaceChildren.apply($('breakdown-list'), byCategory(outs).map(function (r) {
+            return barRow(r.cat, yen(r.amount), percent(r.amount, total), r.amount / total * 100);
         }));
     }
 
@@ -383,17 +403,97 @@
             if (list.length || (months.length && m <= now)) months.push({ month: m, count: list.length, used: sum(list.filter(function (x) { return x.kind === 'out'; })) });
         }
         $('year-hint').textContent = months.length ? '月をおすと、その月の中身が見られます。' : 'この年の記録は、ありません。';
-        var max = Math.max.apply(null, months.map(function (r) { return r.used; }));
         $('year-months').replaceChildren.apply($('year-months'), months.map(function (r) {
-            var b = el('button', 'btn month-row'), bar = el('span', 'month-bar');
+            var b = el('button', 'btn month-row');
             b.type = 'button';
-            b.append(el('span', '', Number(r.month.slice(5)) + '月' + (r.month === now ? '（今月）' : '')), el('span', 'yen', r.count ? yen(r.used) : '記録なし'), bar);
-            bar.style.width = r.used ? 'max(3px, ' + r.used / max * 100 + '%)' : '0';
+            b.append(el('span', '', Number(r.month.slice(5)) + '月' + (r.month === now ? '（今月）' : '')), el('span', 'yen', r.count ? yen(r.used) : '記録なし'));
             b.onclick = function () { month = r.month; history.back(); };
             return b;
         }));
+        renderPlusCount(data.items, months, now);
+        renderColumns(months, now);
         $('year-breakdown').hidden = !outs.length;
-        renderBreakdown('year-', outs, spent);
+        if (outs.length) renderPie(outs, spent);
+    }
+    // 終わった月のうち、のこったお金が前の月よりふえた月の数。0回のときは、がっかりさせるだけなので出さない
+    function renderPlusCount(items, months, now) {
+        var n = months.filter(function (r) {
+            if (r.month >= now) return false;
+            var rest = monthRest(items, r.month), was = monthRest(items, shiftMonth(r.month, -1));
+            return rest !== null && was !== null && rest > was;
+        }).length;
+        $('plus-count').hidden = !n;
+        $('plus-count').textContent = '🎉 前の月よりプラスだった月：' + n + '回';
+    }
+    // たての棒グラフ。見るだけにする（棒が細くて、指でおしにくいため。おすのは下の一覧）
+    function renderColumns(months, now) {
+        var max = Math.max.apply(null, months.map(function (r) { return r.used; }).concat(0));
+        $('year-chart').hidden = $('year-chart-note').hidden = !max;
+        if (!max) return;
+        var top = months.filter(function (r) { return r.used === max; })[0];
+        var cur = months.filter(function (r) { return r.month === now && r.used; })[0];
+        // 棒の上の金額は、いちばん多い月だけ（ほかは、となりの棒に重なる）。今月の金額は、下の文に書く
+        var cols = [];
+        for (var i = 1; i <= 12; i++) {
+            var r = months.filter(function (x) { return Number(x.month.slice(5)) === i; })[0];
+            var c = el('div', 'column' + (r && r.month === now ? ' now' : '')), plot = el('div', 'plot');
+            if (r && r.used) {
+                var bar = el('div', 'bar-v');
+                bar.style.height = Math.max(3, r.used / max * 164) + 'px'; // 高さ190pxから、金額の文字の分をのぞく
+                if (r === top) plot.append(el('span', 'value', shortYen(r.used)));
+                plot.append(bar);
+            }
+            c.append(plot, el('span', 'tick', String(i)));
+            cols.push(c);
+        }
+        $('year-chart').replaceChildren.apply($('year-chart'), cols);
+        $('year-chart').setAttribute('aria-label', '月ごとの棒グラフ。いちばん多いのは' + Number(top.month.slice(5)) + '月の' + yen(max) + '。くわしい金額は、下の一覧にあります。');
+        phrases($('year-chart-note'), ['下の数字は、何月かです。', cur && 'うすい色は、途中の今月（' + yen(cur.used) + '）']);
+    }
+    // 円グラフ。細かく分けると読めないので、多い順に4つと「のこり〇種類」にまとめる
+    var PIE = ['#166534', '#d97706', '#2563eb', '#be185d', '#6b7280']; // となりどうしが、色の見え方のちがう人にも見分けられる順
+    function byCategory(outs) {
+        return Store.cats('out').map(function (c) {
+            return { cat: c, amount: sum(outs.filter(function (x) { return Store.category('out', x.cat) === c; })) };
+        }).filter(function (r) { return r.amount > 0; }).sort(function (a, b) { return b.amount - a.amount; });
+    }
+    function percent(n, total) { var p = n / total * 100; return p < 1 ? '1%より少ない' : Math.round(p) + '%'; }
+    function renderPie(outs, total) {
+        var rows = byCategory(outs), rest = rows.length > 5 ? rows.slice(4) : [];
+        var parts = rest.length ? rows.slice(0, 4).concat({ cat: { icon: '', name: 'のこり' + rest.length + '種類' }, amount: sum(rest) }) : rows;
+        var NS = 'http://www.w3.org/2000/svg', at = 0;
+        function node(tag, attrs) { var n = document.createElementNS(NS, tag); Object.keys(attrs).forEach(function (k) { n.setAttribute(k, attrs[k]); }); return n; }
+        function spot(p, r) { return [100 + r * Math.sin(p * 2 * Math.PI), 100 - r * Math.cos(p * 2 * Math.PI)]; }
+        var svg = node('svg', { viewBox: '0 0 200 200' }), icons = [];
+        parts.forEach(function (r, i) {
+            var share = r.amount / total, end = at + share;
+            svg.append(share > 0.9999 ? node('circle', { cx: 100, cy: 100, r: 98, fill: PIE[i] })
+                : node('path', { d: 'M100 100L' + spot(at, 98).join(' ') + 'A98 98 0 ' + (share > 0.5 ? 1 : 0) + ' 1 ' + spot(end, 98).join(' ') + 'Z', fill: PIE[i], stroke: '#ffffff', 'stroke-width': 2 }));
+            if (share >= 0.08 && r.cat.icon) { // 色だけで見分けなくていいように、絵も置く
+                var p = spot(at + share / 2, share > 0.9999 ? 0 : 64);
+                icons.push(node('circle', { cx: p[0], cy: p[1], r: 16, fill: '#ffffff' }));
+                var t = node('text', { x: p[0], y: p[1], 'font-size': 20, 'text-anchor': 'middle', 'dominant-baseline': 'central' });
+                t.textContent = r.cat.icon;
+                icons.push(t);
+            }
+            at = end;
+        });
+        svg.append.apply(svg, icons);
+        $('year-pie').replaceChildren(svg);
+        fill('year-pie-list', parts, true);
+        $('year-rest').hidden = !rest.length;
+        fill('year-rest-list', rest, false);
+        function fill(id, list, colored) {
+            $(id).replaceChildren.apply($(id), list.map(function (r, i) {
+                var li = el('li'), name = el('span', 'name'), value = el('span', 'rest', yen(r.amount));
+                if (colored) { var dot = el('span', 'dot'); dot.style.background = PIE[i]; li.append(dot); }
+                if (r.cat.icon) name.append(icon(r.cat.icon), ' ');
+                name.append(r.cat.name);
+                value.append(' ', el('span', 'pct', percent(r.amount, total)));
+                li.append(name, value);
+                return li;
+            }));
+        }
     }
     $('prev-year').onclick = function () { year = String(Number(year) - 1); renderYear(); };
     $('next-year').onclick = function () { year = String(Number(year) + 1); renderYear(); };

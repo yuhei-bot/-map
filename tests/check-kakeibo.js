@@ -294,7 +294,7 @@ const part = n => !process.env.PART || process.env.PART.split(',').includes(Stri
     check('[家計簿5] 同じものは、保存するまで記録しない', (await stored(page)).items.length === 4 && await text(page, '#amount') === '1,500円');
     await page.click('#save'); await home();
     check('[家計簿5] 今日の分として記録される', (await dates()).endsWith('2026-07-10') && (await stored(page)).items.length === 5);
-    check('[家計簿5] 先月は「同じ日まで」とくらべる', await text(page, '#compare') === '先月の同じころより 1,500円 多いです', await text(page, '#compare'));
+    check('[家計簿5] 先月は「同じ日まで」とくらべる', await text(page, '#compare') === '先月の同じころより 1,500円 多く使っています', await text(page, '#compare'));
 
     // 書き出しのお知らせ（最後の書き出しは4月30日）
     check('[家計簿5] 30日以上書き出していないと知らせる', (await text(page, '#backup-text')).startsWith('30日以上') && await page.isVisible('#backup-tip'));
@@ -562,7 +562,8 @@ const part = n => !process.env.PART || process.env.PART.split(',').includes(Stri
     await page.click('#open-year');
     check(`[${L}] 1年の合計が合う`, await text(page, '#year-spent') === '131,213円' && await text(page, '#year-balance') === '68,787円', await text(page, '#year-spent') + await text(page, '#year-balance'));
     check(`[${L}] 最初の記録の月から今月までが出る`, await page.locator('#year-months button').count() === 10 && (await text(page, '#year-months button:nth-child(10)')).startsWith('12月（今月）67,659円') && (await text(page, '#year-months button:nth-child(2)')).includes('4月記録なし'), await text(page, '#year-months'));
-    check(`[${L}] 棒の長さが、金額のとおり`, await page.evaluate(() => { const b = [...document.querySelectorAll('.month-bar')].map(x => x.getBoundingClientRect().width); return Math.abs(b[8] / b[9] - 62000 / 67659) < 0.01 && b[1] === 0; }));
+    check(`[${L}] 棒の高さが、金額のとおり`, await page.evaluate(() => { const c = [...document.querySelectorAll('.column')], h = i => { const b = c[i].querySelector('.bar-v'); return b ? b.offsetHeight : 0; }; return c.length === 12 && Math.abs(h(10) / h(11) - 62000 / 67659) < 0.02 && h(3) === 0 && h(2) >= 3; }));
+    check(`[${L}] 円グラフと一覧が合う（種類が5つまでは、まとめない）`, await page.locator('#year-pie path').count() === 5 && await page.isHidden('#year-rest') && (await text(page, '#year-pie-list')).includes('家賃124,000円 95%'), await text(page, '#year-pie-list'));
     await measure(page, L + ' 1年'); await noSide(page, L + ' 1年'); await shot(page, `year-${w}x${h}`, { fullPage: true });
     check(`[${L}] 記録のない先の年・前の年へは行けない`, await page.isDisabled('#next-year') && await page.isDisabled('#prev-year'));
     await page.evaluate(() => Store.save({ kind: 'out', amount: 10, cat: 'food', date: '2024-05-05', memo: 'とても長い名前のお店でも、2行までで止まって、ほかをじゃましない' })); await page.click('#year .back'); await page.click('#open-year'); await page.click('#prev-year');
@@ -571,6 +572,52 @@ const part = n => !process.env.PART || process.env.PART.split(',').includes(Stri
     check(`[${L}] 月をおすと、その月が出る`, await text(page, '#month-title') === '2026年3月' && await text(page, '#spent') === '1,554円');
     await page.click('#open-search'); await page.goBack(); await page.waitForSelector('#home:not([hidden])');
     check(`[${L}] スマホの「もどる」でも、最初の画面へ`, await page.isHidden('#search'));
+    check(`[${L}] エラーなし`, errors.length === 0, errors.join());
+    await ctx.close();
+  }
+
+  // ===== 9回目：先月よりプラス・棒グラフ・円グラフ =====
+  if (part(9)) for (const w of [390, 320]) {
+    const L = `家計簿9 ${w}`;
+    const { ctx, page, errors } = await newPage(browser, { viewport: { width: w, height: w === 390 ? 844 : 568 } });
+    const at = (y, m, d) => page.clock.setFixedTime(new Date(y, m - 1, d, 12, 0));
+    await at(2026, 12, 20);
+    const pay = (id, d, n) => item(id, d, n, 'salary', { kind: 'in' });
+    await seed(page, { version: 1, budget: null, items: [
+      pay('p8', '2026-08-15', 200000), item('a8', '2026-08-10', 90000, 'home'),
+      pay('p9', '2026-09-15', 200000), item('a9', '2026-09-10', 120000, 'home'),
+      pay('p10', '2026-10-15', 200000), item('a10', '2026-10-10', 99000, 'home'),
+      pay('p11', '2026-11-15', 200000), item('a11', '2026-11-10', 50000, 'home'), item('b11', '2026-11-28', 40000, 'fun'), item('e11', '2026-11-01', 10000, 'daily'),
+      item('a12', '2026-12-01', 30000, 'food'), item('b12', '2026-12-02', 8000, 'move'), item('c12', '2026-12-02', 700, 'health'), item('d12', '2026-12-03', 5, 'clothes')
+    ] });
+    await page.goto(URL_);
+    check(`[${L}] 今月は、先月の同じ日までの「使ったお金」でくらべて、ほめる`, await text(page, '#plus-lead') === '先月の同じころより' && await text(page, '#plus-amount') === '21,295円 プラス！' && await page.isHidden('#compare'), await text(page, '#plus-amount'));
+    await measure(page, L + ' プラス'); await noSide(page, L + ' プラス'); await shot(page, `plus-${w}`);
+    await page.click('#prev-month');
+    check(`[${L}] 少ない月は、ふつうの文字で出す`, await page.isHidden('#plus') && await text(page, '#compare') === 'のこったお金は、前の月より 1,000円 少ないです', await text(page, '#compare'));
+    await page.click('#prev-month');
+    check(`[${L}] 終わった月は、のこったお金でくらべて、ほめる`, await text(page, '#plus-lead') === 'のこったお金が、前の月より' && await text(page, '#plus-amount') === '21,000円 プラス！' && await page.isVisible('#plus'));
+    await page.click('#prev-month'); await page.click('#prev-month');
+    check(`[${L}] くらべる月がないときは、何も出さない`, await page.isHidden('#plus') && await page.isHidden('#compare'));
+
+    await page.click('#open-year');
+    check(`[${L}] プラスだった月の数が合う（途中の今月は数えない）`, (await text(page, '#plus-count')).endsWith('1回'), await text(page, '#plus-count'));
+    check(`[${L}] 棒の上の金額はいちばん多い月だけ・今月は下の文に書く`, (await page.locator('#year-chart .value').allTextContents()).join() === '12万' && (await text(page, '#year-chart-note')).includes('今月（38,705円）'), (await page.locator('#year-chart .value').allTextContents()).join());
+    check(`[${L}] グラフの文字が、画面と、ほかの文字に重ならない`, await page.evaluate(() => { const r = [...document.querySelectorAll('#year-chart .value')].map(e => e.getBoundingClientRect()); return r.every((a, i) => a.left >= 0 && a.right <= innerWidth && r.every((b, j) => j <= i || a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top)); }));
+    check(`[${L}] 円グラフは、多い順の4つと「のこり3種類」`, await page.locator('#year-pie path').count() === 5 && (await page.locator('#year-pie-list .name').allTextContents()).join().includes('のこり3種類') && await page.locator('#year-rest-list li').count() === 3, await text(page, '#year-pie-list'));
+    check(`[${L}] 円グラフの一覧を足すと、1年の合計になる`, await page.evaluate(() => { const n = s => Number(s.match(/([\d,]+)円/)[1].replace(/,/g, '')); return [...document.querySelectorAll('#year-pie-list .rest')].reduce((t, e) => t + n(e.textContent), 0) === n(document.getElementById('year-spent').textContent); }));
+    await measure(page, L + ' 1年'); await noSide(page, L + ' 1年'); await shot(page, `chart-${w}`, { fullPage: true });
+    await page.locator('#year-pie-list').scrollIntoViewIfNeeded(); await measure(page, L + ' 円グラフ');
+    await page.click('#year .back'); await page.waitForSelector('#home:not([hidden])');
+
+    await at(2027, 1, 5); await page.reload();
+    check(`[${L}] まだ何も書いていない月は、ほめない`, await page.isHidden('#plus') && await page.isHidden('#compare'));
+    await record(page, 50000, '遊び');
+    check(`[${L}] 多く使っても、責めない言葉にする`, await page.isHidden('#plus') && await text(page, '#compare') === '先月の同じころより 11,295円 多く使っています', await text(page, '#compare'));
+    await page.click('#open-year');
+    check(`[${L}] 種類が1つだけでも、円グラフが出る`, await page.locator('#year-pie circle').count() > 0 && await page.locator('#year-pie path').count() === 0 && (await text(page, '#year-pie-list')).includes('100%'));
+    check(`[${L}] プラスの月が0回なら、書かない`, await page.isHidden('#plus-count'));
+    await shot(page, `chart-one-${w}`, { fullPage: true });
     check(`[${L}] エラーなし`, errors.length === 0, errors.join());
     await ctx.close();
   }

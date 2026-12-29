@@ -23,7 +23,7 @@ const { openApp } = require('./demo');
   await page.locator('#days .item').first().click(); await page.waitForTimeout(200); await page.evaluate(() => { const m = document.querySelector('#entry main'); m.scrollTop = m.scrollHeight; }); await shot('edit');
   await page.click('#entry .back'); await home();
   await page.click('#open-search'); await page.fill('#search-word', '見本スーパー'); await shot('search'); await page.click('#search .back'); await home();
-  await page.click('#open-year'); await shot('year'); await page.click('#year .back'); await home();
+  await page.click('#open-year'); await page.evaluate(() => scrollTo(0, document.querySelector('#year-chart').closest('section').offsetTop - 14)); await shot('year'); await top('#year-breakdown'); await shot('pie'); await page.click('#year .back'); await home();
   await page.click('#open-settings'); await shot('settings');
   await page.evaluate(() => { const e = document.getElementById('export').closest('section'); scrollTo(0, e.offsetTop - 14); }); await shot('backup');
   await ctx.close();
@@ -68,10 +68,11 @@ const { openApp } = require('./demo');
     <h3>直す・消す</h3>${steps(['最初の画面の「記録の一覧」で、直したい記録をおす', '中身を直して「直して保存する」をおす', '消すときは「この記録を消す」をおす'])}
     <p class="warn">消した記録は、元にもどせません。消す前に、確認が出ます。</p>`, `<div class="small">${pic('entry2', '日にちとメモ')}</div><div class="small">${pic('edit', '直す・消す')}</div>`)}
   ${sheet(4, 'いくら使ったか見る', `<h3>今月の合計</h3><p>最初の画面のいちばん上に出ます。「前の月」「次の月」で、ほかの月も見られます。</p>
+    <h3>先月よりプラス</h3><p>先月の同じころより使った金額が少ないと、緑の枠で「〇円 プラス！」と出ます。終わった月は、のこったお金でくらべます。</p>
     <h3>カレンダー</h3><p>日にちの下の数字が、その日に使った金額です。「6.2万」は、約6万2千円のことです。日にちをおすと、中身が出ます。</p>
     <h3>種類ごと</h3><p>何に多く使ったかが、多い順にならびます。金額を決めた種類は、「あといくら使えるか」も出ます。</p>`, `<div class="small">${pic('calendar', 'カレンダー')}</div><div class="small">${pic('limits', '種類ごと')}</div>`)}
   ${sheet(5, 'さがす・1年のまとめ', `<h3>前の記録をさがす</h3>${steps(['最初の画面の「さがす」をおす', 'お店の名前などのメモ、種類、金額のどれかを入れる'])}<p>合わせていくら使ったかも出ます。カタカナは、ひらがなで入れても見つかります。</p>
-    <h3>1年のまとめ</h3>${steps(['最初の画面の「1年のまとめ」をおす', '月をおすと、その月の中身が出る'])}<p>緑の棒が長いほど、たくさん使った月です。</p>`, `<div class="small">${pic('search', 'さがす')}</div><div class="small">${pic('year', '1年のまとめ')}</div>`)}
+    <h3>1年のまとめ</h3>${steps(['最初の画面の「1年のまとめ」をおす', '月をおすと、その月の中身が出る'])}<p>棒が高いほど、たくさん使った月です。円グラフは、何に多く使ったかの割合です。</p>`, `<div class="small">${pic('year', '月ごとの棒グラフ')}</div><div class="small">${pic('pie', '何に使ったかの円グラフ')}</div>`)}
   ${sheet(6, '自分に合わせる', `<h3>1か月に使っていいお金を決める</h3>${steps(['最初の画面の「設定」をおす', '金額を入れて「この金額にする」をおす'])}<p>最初の画面に「あと何円使えるか」が出ます。</p>
     <h3>種類を変える</h3>${steps(['「設定」の「種類を足す・変える」をおす', '変えたい種類をおす'])}<p>名前と絵を変えたり、種類ごとに使っていい金額を決めたりできます。使わない種類は、かくせます。前の記録は消えません。</p>`, pic('settings', '設定'))}
   ${sheet(7, '記録を守る', `<p>記録は、<b>スマホの中だけ</b>にあります。スマホをなくすと、記録もなくなります。ときどきファイルに書き出してください。</p>

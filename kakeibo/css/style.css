@@ -143,10 +143,29 @@ main > *, section > * { min-width: 0; }
 .quick .btn > span { display: block; }
 .quick .btn .name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } /* 長い名前は2行まで */
 .quick .yen { font-variant-numeric: tabular-nums; }
-/* 1年のまとめ：いちばん多い月を、はばいっぱいにする */
-.month-row { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; align-items: center; width: 100%; min-height: 56px; margin-top: 8px; text-align: left; border-width: 1px; }
-.month-row .yen { text-align: right; font-variant-numeric: tabular-nums; }
-.month-bar { grid-column: 1 / -1; justify-self: start; height: 12px; background: var(--main); border-radius: 0 4px 4px 0; }
+/* 1年のまとめ */
+.month-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; margin-top: 8px; border-width: 1px; }
+.month-row .yen { font-variant-numeric: tabular-nums; }
+.columns { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; margin: 10px 0 6px; }
+.columns .plot { display: flex; flex-direction: column; justify-content: flex-end; height: 190px; border-bottom: 2px solid var(--border); }
+.bar-v { flex: none; background: var(--main); border-radius: 4px 4px 0 0; }
+.now .bar-v { background: var(--main-soft); border: 2px solid var(--main); border-bottom: 0; }
+.columns .value { flex: none; align-self: center; height: 22px; font-size: 14px; font-weight: 700; line-height: 22px; white-space: nowrap; }
+.column:first-child .value { align-self: flex-start; }
+.column:last-child .value { align-self: flex-end; }
+.columns .tick { display: block; font-size: 14px; text-align: center; }
+.now .tick { font-weight: 700; }
+.pie svg { display: block; width: min(64vw, 240px); margin: 10px auto 14px; }
+.pie-list { list-style: none; }
+.pie-list li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid #d1d5db; }
+.pie-list .dot { flex: none; width: 18px; height: 18px; border-radius: 4px; }
+.pie-list .name { flex: 1; min-width: 0; font-weight: 700; }
+.pie-list .rest { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pie-list .pct { font-weight: 400; font-size: 15px; color: var(--text-sub); white-space: nowrap; }
+#year-rest { margin-top: 18px; }
+/* 先月よりプラス */
+.plus { padding: 10px 12px; background: var(--main-soft); border: 2px solid var(--main); border-radius: 10px; }
+.plus-main { font-size: 24px; font-weight: 800; line-height: 1.35; font-variant-numeric: tabular-nums; }
 #search .day { font-size: 16px; }
 .hidden-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
@@ -184,5 +203,7 @@ dialog::backdrop { background: #374151; }
     .cats { gap: 6px; }
     .cats .btn { padding: 2px 0; }
     .big, .amount { font-size: 32px; }
+    .plus-main { font-size: 21px; }
+    #more .btn { padding: 6px 2px; }
     .quick .btn:nth-child(3) { display: none; } /* せまい画面では2つまで */
 }

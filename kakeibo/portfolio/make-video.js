@@ -15,12 +15,12 @@ const GREEN = '#14532d', FONT = "'IPAPGothic','IPAGothic',sans-serif";
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 const CAPTIONS = {
-  open: ['あと何円使えるか、すぐ分かる', '開いた画面に、今月使った金額と、のこりが出る'],
+  open: ['あと何円使えるか、すぐ分かる', '先月よりいくらプラスかも、開いた画面に出る'],
   record: ['金額と種類をえらぶだけ', '大きなボタンで、片手で記録できる'],
   quick: ['いつもの買いものは、ボタン1つ', '同じ記録を2回すると、自動でボタンが出る'],
   calendar: ['いつ、いくら使ったかはカレンダーで', '日にちをおすと、その日の中身が出る'],
   limits: ['使いすぎに気づける', '種類ごとに「あといくら」。何に使ったかも、多い順に'],
-  year: ['1年のまとめも、ひと目で', '月をおすと、その月の中身が見られる'],
+  year: ['1年のまとめは、グラフで', '月ごとの推移と、何に使ったかの割合'],
   search: ['「あれ、いくらだった？」もさがせる', 'お店の名前・種類・金額で。合計も出る'],
   safe: ['記録は、スマホの中だけ', 'ファイルに書き出せば、機種変更でも引きつげる'],
   receipt: ['レシートの写真から、自動で入力', '外のAIが金額・日にち・お店を読む', 1],
@@ -60,7 +60,7 @@ const CAPTIONS = {
   mark('calendar'); await scroll('#calendar-box', 1700); await tap('#calendar button:nth-child(12)', 3300);
   mark('limits'); await scroll('#limits', 5200);
   mark('year'); await page.evaluate(() => scrollTo({ top: 0, behavior: 'smooth' })); await sleep(900);
-  await tap('#open-year', 1800); await page.evaluate(() => scrollTo({ top: 300, behavior: 'smooth' })); await sleep(3000); await page.evaluate(() => scrollTo(0, 0)); await tap('#year .back', 500);
+  await tap('#open-year', 1800); await scroll('#year .columns', 2600); await scroll('#year-breakdown', 3200); await page.evaluate(() => scrollTo(0, 0)); await tap('#year .back', 500);
   mark('search'); await tap('#open-search', 700); await page.keyboard.type('見本スーパー', { delay: 170 }); await sleep(3200); await tap('#search .back', 300);
   mark('safe'); await sleep(500);
   await tap('#open-settings', 500); await page.evaluate(() => { const e = document.getElementById('export').closest('section'); scrollTo({ top: e.offsetTop - 14, behavior: 'smooth' }); }); await sleep(4300);

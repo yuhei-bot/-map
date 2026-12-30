@@ -467,10 +467,10 @@
         }
         $('year-chart').replaceChildren.apply($('year-chart'), cols);
         $('year-chart').setAttribute('aria-label', '月ごとの棒グラフ。いちばん多いのは' + Number(top.month.slice(5)) + '月の' + yen(max) + '。くわしい金額は、下の一覧にあります。');
-        phrases($('year-chart-note'), ['下の数字は、何月かです。', cur && 'うすい色は、途中の今月（' + yen(cur.used) + '）']);
+        phrases($('year-chart-note'), ['下の数字は、何月かです。', cur && '点線は、途中の今月（' + yen(cur.used) + '）']);
     }
     // 円グラフ。細かく分けると読めないので、多い順に4つと「のこり〇種類」にまとめる
-    var PIE = ['#166534', '#d97706', '#2563eb', '#be185d', '#6b7280']; // となりどうしが、色の見え方のちがう人にも見分けられる順
+    var PIE = ['#f5bf3f', '#8fc6ee', '#f69c96', '#a48ce6', '#e3d8ca']; // となりどうしが、色の見え方のちがう人にも見分けられる順
     function byCategory(outs) {
         return Store.cats('out').map(function (c) {
             return { cat: c, amount: sum(outs.filter(function (x) { return Store.category('out', x.cat) === c; })) };
@@ -486,8 +486,8 @@
         var svg = node('svg', { viewBox: '0 0 200 200' }), icons = [];
         parts.forEach(function (r, i) {
             var share = r.amount / total, end = at + share;
-            svg.append(share > 0.9999 ? node('circle', { cx: 100, cy: 100, r: 98, fill: PIE[i] })
-                : node('path', { d: 'M100 100L' + spot(at, 98).join(' ') + 'A98 98 0 ' + (share > 0.5 ? 1 : 0) + ' 1 ' + spot(end, 98).join(' ') + 'Z', fill: PIE[i], stroke: '#ffffff', 'stroke-width': 2 }));
+            svg.append(share > 0.9999 ? node('circle', { cx: 100, cy: 100, r: 98, fill: PIE[i], stroke: '#6b5646', 'stroke-width': 2 })
+                : node('path', { d: 'M100 100L' + spot(at, 98).join(' ') + 'A98 98 0 ' + (share > 0.5 ? 1 : 0) + ' 1 ' + spot(end, 98).join(' ') + 'Z', fill: PIE[i], stroke: '#6b5646', 'stroke-width': 2, 'stroke-linejoin': 'round' }));
             if (share >= 0.08 && r.cat.icon) { // 色だけで見分けなくていいように、絵も置く
                 var p = spot(at + share / 2, share > 0.9999 ? 0 : 64);
                 icons.push(node('circle', { cx: p[0], cy: p[1], r: 16, fill: '#ffffff' }));

@@ -11,7 +11,7 @@ const { openApp } = require('./demo');
 const OUT = __dirname, WORK = path.join(OUT, '.work', 'video');
 fs.rmSync(WORK, { recursive: true, force: true });
 fs.mkdirSync(path.join(WORK, 'frames'), { recursive: true });
-const GREEN = '#14532d', FONT = "'IPAPGothic','IPAGothic',sans-serif";
+const BACK = '#ffe08a', FONT = "'IPAPGothic','IPAGothic',sans-serif";
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 const CAPTIONS = {
@@ -93,18 +93,18 @@ const CAPTIONS = {
   // 説明の文字・表紙
   const cap = await browser.newPage({ viewport: { width: 1080, height: 340 } });
   for (const [k, [big, small, note]] of Object.entries(CAPTIONS)) {
-    await cap.setContent(`<body style="margin:0;height:340px;background:${GREEN};color:#fff;font-family:${FONT};display:flex;flex-direction:column;justify-content:center;padding:${note ? 50 : 0}px 50px 0;box-sizing:border-box;position:relative">
-      <div style="font-size:60px;font-weight:bold;line-height:1.25;white-space:nowrap">${big}</div><div style="font-size:36px;margin-top:18px;color:#dcfce7;white-space:nowrap">${small}</div>
-      ${note ? '<div style="position:absolute;left:50px;top:28px;font-size:32px;font-weight:bold;color:#111;background:#fde68a;padding:6px 16px;border-radius:8px">準備中の機能です（画面はイメージ）</div>' : ''}</body>`);
+    await cap.setContent(`<body style="margin:0;height:340px;background:${BACK};color:#33271f;font-family:${FONT};display:flex;flex-direction:column;justify-content:center;padding:${note ? 50 : 0}px 50px 0;box-sizing:border-box;position:relative">
+      <div style="font-size:60px;font-weight:bold;line-height:1.25;white-space:nowrap">${big}</div><div style="font-size:36px;margin-top:18px;color:#5a493c;white-space:nowrap">${small}</div>
+      ${note ? '<div style="position:absolute;left:50px;top:28px;font-size:32px;font-weight:bold;color:#fff;background:#33271f;padding:6px 16px;border-radius:8px">準備中の機能です（画面はイメージ）</div>' : ''}</body>`);
     if (await cap.evaluate(() => [...document.querySelectorAll('div')].some(d => d.getBoundingClientRect().right > 1080))) throw new Error('文字がはみ出す：' + big);
     await cap.screenshot({ path: path.join(WORK, `cap-${k}.png`) });
   }
   await cap.setViewportSize({ width: 1080, height: 1920 });
   const shot = fs.readFileSync(path.join(WORK, 'app.png')).toString('base64');
   for (const [file, foot] of [[path.join(OUT, 'cover.png'), '個人で作った、スマホ向けの試作品'], [path.join(WORK, 'end.png'), 'https://yuhei-bot.github.io/-map/kakeibo/']]) {
-    await cap.setContent(`<body style="margin:0;height:1920px;background:${GREEN};color:#fff;font-family:${FONT};text-align:center;overflow:hidden">
+    await cap.setContent(`<body style="margin:0;height:1920px;background:${BACK};color:#33271f;font-family:${FONT};text-align:center;overflow:hidden">
       <div style="padding-top:110px;font-size:104px;font-weight:bold">かんたん家計簿</div><div style="margin-top:36px;font-size:52px;line-height:1.45">金額と、何に使ったかを<br>えらぶだけ</div>
-      <img src="data:image/png;base64,${shot}" style="margin-top:66px;width:560px;border-radius:44px;border:10px solid #fff"><div style="margin-top:52px;font-size:42px;color:#dcfce7">${foot}</div></body>`);
+      <img src="data:image/png;base64,${shot}" style="margin-top:66px;width:560px;border-radius:44px;border:10px solid #97700f"><div style="margin-top:52px;font-size:42px;color:#5a493c">${foot}</div></body>`);
     await cap.waitForTimeout(200); await cap.screenshot({ path: file });
   }
   await browser.close();
@@ -122,7 +122,7 @@ const CAPTIONS = {
   const keys = marks.slice(0, -1), enc = ['-r', '30', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '21'];
   let g = '[1:v]fps=30,scale=-2:1560,setsar=1[a];[0:v][a]overlay=(W-w)/2:350[v0]';
   keys.forEach(([s], i) => { g += `;[v${i}][${i + 2}:v]overlay=0:0:enable='gte(t,${s.toFixed(2)})*lt(t,${marks[i + 1][0].toFixed(2)})'[v${i + 1}]`; });
-  ff(['-f', 'lavfi', '-i', `color=c=0x14532d:s=1080x1920:r=30:d=${end.toFixed(2)}`, '-f', 'concat', '-safe', '0', '-i', w('frames.txt'), ...keys.flatMap(([, k]) => ['-i', w(`cap-${k}.png`)]), '-filter_complex', g, '-map', `[v${keys.length}]`, '-t', end.toFixed(2), ...enc, w('body.mp4')]);
+  ff(['-f', 'lavfi', '-i', `color=c=0xffe08a:s=1080x1920:r=30:d=${end.toFixed(2)}`, '-f', 'concat', '-safe', '0', '-i', w('frames.txt'), ...keys.flatMap(([, k]) => ['-i', w(`cap-${k}.png`)]), '-filter_complex', g, '-map', `[v${keys.length}]`, '-t', end.toFixed(2), ...enc, w('body.mp4')]);
   for (const [img, sec, o] of [[path.join(OUT, 'cover.png'), 3, 'a.mp4'], [w('end.png'), 4, 'c.mp4']]) ff(['-loop', '1', '-i', img, '-t', String(sec), '-vf', 'setsar=1', ...enc, w(o)]);
   ff(['-i', w('a.mp4'), '-i', w('body.mp4'), '-i', w('c.mp4'), '-filter_complex', '[0:v][1:v][2:v]concat=n=3:v=1[v]', '-map', '[v]', ...enc, '-movflags', '+faststart', path.join(OUT, 'kakeibo-demo.mp4')]);
   console.log(JSON.stringify(marks), frames.length);

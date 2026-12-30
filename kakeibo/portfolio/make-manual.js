@@ -35,25 +35,25 @@ const { openApp } = require('./demo');
   const html = `<!DOCTYPE html><html lang="ja"><meta charset="utf-8"><title>かんたん家計簿 つかいかた</title><style>
     @page { size: A4; margin: 0 }
     * { box-sizing: border-box; margin: 0; padding: 0 }
-    body { font-family: 'IPAPGothic','IPAGothic',sans-serif; color: #111827; font-size: 12.5pt; line-height: 1.75; -webkit-print-color-adjust: exact }
+    body { font-family: 'IPAPGothic','IPAGothic',sans-serif; color: #33271f; font-size: 12.5pt; line-height: 1.75; -webkit-print-color-adjust: exact }
     section { width: 210mm; height: 297mm; padding: 16mm 16mm 18mm; break-after: page; position: relative; overflow: hidden }
     section:last-child { break-after: auto }
-    section::after { content: 'かんたん家計簿　つかいかた'; position: absolute; left: 16mm; bottom: 8mm; font-size: 9.5pt; color: #374151 }
-    h2 { font-size: 23pt; line-height: 1.3; display: flex; gap: 5mm; align-items: center; border-bottom: 1mm solid #166534; padding-bottom: 4mm; margin-bottom: 7mm }
-    h2 b { background: #166534; color: #fff; min-width: 14mm; height: 14mm; border-radius: 3mm; display: grid; place-items: center }
-    h3 { font-size: 15pt; margin: 6mm 0 2mm; color: #14532d } h3:first-child { margin-top: 0 }
+    section::after { content: 'かんたん家計簿　つかいかた'; position: absolute; left: 16mm; bottom: 8mm; font-size: 9.5pt; color: #5a493c }
+    h2 { font-size: 23pt; line-height: 1.3; display: flex; gap: 5mm; align-items: center; border-bottom: 1mm solid #97700f; padding-bottom: 4mm; margin-bottom: 7mm }
+    h2 b { background: #ffe08a; color: #33271f; border: .6mm solid #97700f; min-width: 14mm; height: 14mm; border-radius: 3mm; display: grid; place-items: center }
+    h3 { font-size: 15pt; margin: 6mm 0 2mm; color: #6f5108 } h3:first-child { margin-top: 0 }
     .cols { display: grid; grid-template-columns: 1fr 72mm; gap: 9mm }
     .pics { display: grid; gap: 5mm; align-content: start }
-    figure img { width: 100%; border: .6mm solid #374151; border-radius: 4mm; display: block }
+    figure img { width: 100%; border: .6mm solid #5a493c; border-radius: 4mm; display: block }
     figcaption { font-size: 10.5pt; text-align: center; margin-top: 1.5mm }
     .small figure { width: 50mm; margin: 0 auto }
-    ol { padding-left: 1.6em } li { margin-bottom: 1.5mm } li::marker { font-weight: bold; color: #166534 }
+    ol { padding-left: 1.6em } li { margin-bottom: 1.5mm } li::marker { font-weight: bold; color: #97700f }
     ul { padding-left: 1.3em }
-    .tip { background: #dcfce7; border-left: 1.5mm solid #166534; padding: 3mm 4mm; margin-top: 5mm }
-    .warn { background: #fef3c7; border-left: 1.5mm solid #b45309; padding: 3mm 4mm; margin-top: 5mm }
-    .cover { background: #14532d; color: #fff; text-align: center; padding-top: 26mm } .cover::after { content: none }
-    .cover h1 { font-size: 40pt } .cover p { font-size: 18pt; margin-top: 5mm } .cover img { width: 78mm; border: 1.6mm solid #fff; border-radius: 7mm; margin-top: 11mm } .cover .foot { font-size: 11.5pt; margin-top: 9mm; color: #dcfce7 }
-    table { border-collapse: collapse; width: 100% } td, th { border: .3mm solid #6b7280; padding: 3mm 4mm; text-align: left; vertical-align: top } th { background: #dcfce7; width: 38% }
+    .tip { background: #fff3cc; border-left: 1.5mm solid #97700f; padding: 3mm 4mm; margin-top: 5mm }
+    .warn { background: #fef2f2; border-left: 1.5mm solid #b91c1c; padding: 3mm 4mm; margin-top: 5mm }
+    .cover { background: #ffe08a; color: #33271f; text-align: center; padding-top: 26mm } .cover::after { content: none }
+    .cover h1 { font-size: 40pt } .cover p { font-size: 18pt; margin-top: 5mm } .cover img { width: 78mm; border: 1.6mm solid #97700f; border-radius: 7mm; margin-top: 11mm } .cover .foot { font-size: 11.5pt; margin-top: 9mm; color: #33271f }
+    table { border-collapse: collapse; width: 100% } td, th { border: .3mm solid #85756a; padding: 3mm 4mm; text-align: left; vertical-align: top } th { background: #fff3cc; width: 38% }
   </style><body>
   <section class="cover"><h1>かんたん家計簿</h1><p>つかいかた</p><img src="${S.home}"><div class="foot">個人で作った、スマホ向けの試作品です。<br>この説明書に出てくる記録とお店は、すべて架空のものです。</div></section>
   ${sheet(1, 'はじめる', `<h3>開く</h3><p>スマホで、次のページを開きます。登録はいりません。お金もかかりません。</p><p style="font-weight:bold;margin-top:2mm;word-break:break-all">https://yuhei-bot.github.io/-map/kakeibo/</p>

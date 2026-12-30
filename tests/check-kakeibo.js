@@ -622,6 +622,63 @@ const part = n => !process.env.PART || process.env.PART.split(',').includes(Stri
     await ctx.close();
   }
 
+  // ===== 10回目：最初に気づけるか・記録が消えないか =====
+  if (part(10)) for (const w of [390, 320]) {
+    const L = `家計簿10 ${w}`, H = w === 390 ? 844 : 568;
+    const { ctx, page, errors } = await newPage(browser, { viewport: { width: w, height: H } });
+    const at = (d, h = 12) => page.clock.setFixedTime(new Date(2026, 11, d, h, 0));
+    const home = () => page.waitForSelector('#home:not([hidden])');
+    await at(1); await page.goto(URL_);
+    check(`[${L}] 最初に、記録の置き場所と、ホーム画面のことが分かる`, await page.isVisible('#first-note') && await page.isVisible('#first-tip') && await page.isHidden('#budget-tip'));
+    check(`[${L}] 最初の案内が、下のボタンにかくれない`, await page.evaluate(() => document.getElementById('open-tip').getBoundingClientRect().top < document.querySelector('#home .foot').getBoundingClientRect().top) || w === 320);
+    await shot(page, `first-${w}`);
+    await record(page, 1200, '食べもの'); await home();
+    check(`[${L}] 1つ記録すると、使っていい金額をすすめる`, await page.isVisible('#budget-tip') && await page.isHidden('#backup-tip') && await page.isHidden('#first-note'));
+    await measure(page, L + ' すすめる'); await noSide(page, L + ' すすめる'); await shot(page, `budget-tip-${w}`);
+    await page.click('#budget-set');
+    check(`[${L}] すぐ金額を入れられる`, await page.evaluate(() => document.activeElement.id === 'budget'));
+    await page.fill('#budget', 'abc'); await page.click('#save-budget');
+    check(`[${L}] まちがった金額では、もどらない`, await page.isVisible('#settings') && (await text(page, '#budget-message')).includes('数字だけ'));
+    await page.fill('#budget', '150000'); await page.click('#save-budget'); await home();
+    check(`[${L}] 決めると、最初の画面にもどって「あと何円」が出る`, (await text(page, '#budget-text')).startsWith('あと 148,800円 使えます') && (await text(page, '#notice')).includes('150,000円 に決めました') && await page.isHidden('#budget-tip'));
+    check(`[${L}] 入ったお金がなければ、のこったお金の説明は出さない`, await page.isHidden('#balance-note'));
+    await record(page, 200000, '給料', 'in');
+    const note = await text(page, '#balance-note');
+    check(`[${L}] どちらを見ればいいかと、貯金の目安を書く`, await page.isVisible('#balance-note') && note.includes('買うときは「あと〇円」') && note.includes('貯金の目安'), note);
+    await measure(page, L + ' 2つの金額'); await noSide(page, L + ' 2つの金額'); await shot(page, `balance-${w}`);
+    // 設定から決めたときは、設定にとどまる
+    await page.click('#open-settings'); await page.fill('#budget', '100000'); await page.click('#save-budget');
+    check(`[${L}] 設定から変えたときは、設定にとどまる`, await page.isVisible('#settings') && (await text(page, '#budget-message')).includes('100,000円'));
+    await page.click('#settings .back'); await home();
+
+    await at(3); await page.reload();
+    check(`[${L}] 2日目までは、書き出しをすすめない`, await page.isHidden('#backup-tip'));
+    await at(4); await page.reload();
+    check(`[${L}] 3日たつと、書き出しをすすめる`, await page.isVisible('#backup-tip'));
+    await page.evaluate(k => { const d = JSON.parse(localStorage.getItem(k)); d.budget = null; localStorage.setItem(k, JSON.stringify(d)); }, KEY); await page.reload();
+    check(`[${L}] お知らせは1つずつ（書き出しが先）`, await page.isVisible('#backup-tip') && await page.isHidden('#budget-tip'));
+    await page.click('#backup-later');
+    check(`[${L}] 書き出しのあとに、金額のほうが出る`, await page.isHidden('#backup-tip') && await page.isVisible('#budget-tip'));
+    await page.click('#prev-month');
+    check(`[${L}] 前の月では、すすめない`, await page.isHidden('#budget-tip'));
+    await page.click('#next-month'); await page.click('#budget-skip');
+    check(`[${L}] 「決めない」をおすと消えて、あとで決める場所が分かる`, await page.isHidden('#budget-tip') && (await text(page, '#notice')).includes('設定'));
+    await page.reload();
+    check(`[${L}] 「決めない」は、開き直しても出ない`, await page.isHidden('#budget-tip'));
+    check(`[${L}] エラーなし`, errors.length === 0, errors.join());
+    await ctx.close();
+
+    const b = await newPage(browser, { viewport: { width: w, height: H } });
+    const now = new Date(2026, 11, 1, 12).getTime();
+    await b.page.clock.setFixedTime(new Date(now));
+    await seed(b.page, { version: 1, budget: 1000, items: Array.from({ length: 9 }, (_, i) => item('t' + i, '2026-12-01', 100, 'food', { createdAt: now, updatedAt: now })) });
+    await b.page.goto(URL_);
+    const nine = await b.page.isHidden('#backup-tip');
+    await record(b.page, 100, '食べもの'); await b.page.waitForSelector('#home:not([hidden])');
+    check(`[${L}] 初日でも、10件になったら書き出しをすすめる`, nine && await b.page.isVisible('#backup-tip'));
+    await b.ctx.close();
+  }
+
   // ===== 記録がたくさんあるとき・使いすぎ・パソコン =====
   if (part(4)) {
     const { ctx, page } = await newPage(browser);

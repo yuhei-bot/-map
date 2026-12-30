@@ -253,6 +253,8 @@
         lastExport: function () { try { return localStorage.getItem(EXPORT_KEY); } catch (e) { return null; } },
         snoozedUntil: function () { try { return localStorage.getItem('kakeibo_snooze') || ''; } catch (e) { return ''; } },
         snooze: function (date) { try { localStorage.setItem('kakeibo_snooze', date); } catch (e) { /* また出るだけ */ } },
+        budgetSkipped: function () { try { return localStorage.getItem('kakeibo_no_budget') === '1'; } catch (e) { return false; } },
+        skipBudget: function () { try { localStorage.setItem('kakeibo_no_budget', '1'); } catch (e) { /* また出るだけ */ } },
         markExport: function () { try { localStorage.setItem(EXPORT_KEY, dateText(new Date())); } catch (e) { /* 日にちが残らないだけ */ } }
     };
 })();

@@ -43,6 +43,15 @@
                 <div><dt>入ったお金</dt><dd id="income"></dd></div>
                 <div><dt id="balance-label"></dt><dd id="balance"></dd></div>
             </dl>
+            <p id="balance-note" class="sub" hidden></p>
+        </section>
+        <section id="budget-tip" class="card" hidden>
+            <p class="strong">今月使っていい金額を決めますか？</p>
+            <p>「あと何円使えるか」が出ます。</p>
+            <div class="two">
+                <button type="button" id="budget-set" class="btn">決める</button>
+                <button type="button" id="budget-skip" class="btn">決めない</button>
+            </div>
         </section>
         <div id="more" class="two" hidden>
             <button type="button" id="open-search" class="btn"><span aria-hidden="true">🔍</span> さがす</button>
@@ -58,9 +67,10 @@
         <section id="empty" class="empty">
             <p class="strong">この月の記録は、まだありません。</p>
             <p>下の「記録する」をおして、金額を入れてください。</p>
+            <p id="first-note" class="sub" hidden></p>
             <div id="first-tip" hidden>
-                <p>スマホでは、使い始める前にホーム画面に置くのがおすすめです。</p>
-                <button type="button" id="open-tip" class="btn wide">置き方を見る</button>
+                <p><strong>先にホーム画面に置くと、消えにくくなります。</strong></p>
+                <button type="button" id="open-tip" class="btn wide">ホーム画面への置き方を見る</button>
             </div>
         </section>
         <section id="calendar-box">

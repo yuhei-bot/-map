@@ -11,6 +11,7 @@
     var draft = null;      // 記録する画面で、いま入れている中身
     var original = '';     // 開いたときの中身（書きかけかどうかを見分ける）
     var leaving = false;   // 確認がすんだので、そのまま戻ってよい
+    var budgetFromHome = false; // 最初の画面の「決める」から設定を開いた
     var closeDialog = null;
     var from = 'home';     // いまの画面を、どの画面から開いたか
     var filled = false;    // レシートや前の記録から、中身を入れてあるか（「よく使う記録」をまちがっておすと消えるので、出さない）
@@ -72,7 +73,7 @@
         if (view === 'home') renderHome();
         if (view === 'search') loadSearch();
         if (view === 'year') renderYear();
-        if (view === 'settings') renderSettings();
+        if (view === 'settings') { budgetFromHome = false; renderSettings(); }
         if (view === 'cats-view') renderCats();
         window.scrollTo(0, view === 'search' ? search.scroll : 0);
         if (view !== 'home') $(view + '-title').focus({ preventScroll: true });
@@ -152,6 +153,9 @@
                 : ['あと ' + yen(rest) + ' 使えます', '（決めた金額は ' + yen(data.budget) + '）']);
         }
         renderIncome('', income, spent);
+        renderBalanceNote(income, spent, hasBudget, month === thisMonth);
+        // お知らせは1つずつ。記録が消えるほうが困るので、書き出しを先に出す
+        $('budget-tip').hidden = !data.items.length || data.budget !== null || month !== thisMonth || Store.budgetSkipped() || !$('backup-tip').hidden;
         $('more').hidden = !data.items.length;
 
         renderCalendar(items);
@@ -159,12 +163,25 @@
         $('empty').hidden = items.length > 0;
         // iPhone は、ホーム画面に置く前と後で記録の置き場所が分かれるので、まだ何も書いていないうちに知らせる
         var installed = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
-        $('first-tip').hidden = data.items.length > 0 || installed || !matchMedia('(pointer: coarse)').matches;
+        var phone = matchMedia('(pointer: coarse)').matches;
+        $('first-note').hidden = data.items.length > 0;
+        phrases($('first-note'), ['記録は、', 'この' + (phone ? 'スマホ' : 'パソコン') + 'の中だけに残ります。']);
+        $('first-tip').hidden = data.items.length > 0 || installed || !phone;
         $('breakdown').hidden = !outs.length;
         $('history').hidden = !items.length;
         renderBreakdown(outs, spent);
         renderDays(items);
     }
+
+    // 「あと使えるお金」と「のこったお金」の、どちらを見ればいいか
+    function renderBalanceNote(income, spent, hasBudget, isNow) {
+        var show = income > 0 && income >= spent;
+        $('balance-note').hidden = !show;
+        if (show) phrases($('balance-note'), !isNow ? ['「のこったお金」が、貯金の目安です。'] : [hasBudget && spent <= readSafely().budget && '買うときは「あと〇円」を見てください。',
+            '「のこったお金」は入ったお金ののこりで、', '月の終わりの分が貯金の目安です。']);
+    }
+    $('budget-set').onclick = function () { notice(''); open('settings'); budgetFromHome = true; $('budget').focus(); };
+    $('budget-skip').onclick = function () { Store.skipBudget(); renderHome(); notice('わかりました。決めたくなったら、「設定」で決められます'); window.scrollTo(0, 0); };
 
     function renderIncome(prefix, income, spent) {
         $(prefix + 'income-box').hidden = !income;
@@ -212,7 +229,8 @@
         return ins.length && ins.length < list.length ? sum(ins) * 2 - sum(list) : null;
     }
 
-    // 書き出しをすすめる：一度もなければ使い始めて14日、あれば30日たって新しい記録があるとき
+    // 書き出しをすすめる：一度もなければ、使い始めて3日か、記録が10件（iPhone の Safari は、7日ほど開かないと消すことがあるため）
+    // 一度書き出していれば、30日たって新しい記録があるとき
     function renderBackupTip(items) {
         var last = Store.lastExport(), show = false;
         if (items.length && !(Store.snoozedUntil() > daysAgo(0))) {
@@ -220,7 +238,8 @@
                 show = last <= daysAgo(30) && items.some(function (x) { return Store.dateText(new Date(x.updatedAt)) > last; });
             } else {
                 last = '';
-                show = items.some(function (x) { return x.createdAt > 0 && Store.dateText(new Date(x.createdAt)) <= daysAgo(14); });
+                var made = items.filter(function (x) { return x.createdAt > 0; });
+                show = made.length >= 10 || made.some(function (x) { return Store.dateText(new Date(x.createdAt)) <= daysAgo(3); });
             }
         }
         $('backup-tip').hidden = !show;
@@ -844,6 +863,12 @@
             return;
         }
         try { Store.setBudget(n); } catch (e) { tell('保存できませんでした', SAVE_ERROR); return; }
+        if (budgetFromHome && n !== null) { // 最初の画面から来たときは、そのままもどって見せる
+            notice('✓ 1か月 ' + yen(n) + ' に決めました');
+            month = daysAgo(0).slice(0, 7);
+            history.back();
+            return;
+        }
         renderSettings();
         $('budget-message').textContent = n === null ? '✓ 金額を決めるのをやめました' : '✓ 1か月 ' + yen(n) + ' に決めました';
     };
